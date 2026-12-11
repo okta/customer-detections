@@ -27,7 +27,7 @@ detection:
     Retrieves in-line IoC Protection evaluations (security.threat.ioc.detect) events indicating
     known-malicious traffic was observed and proactively blocked before user interaction.
     If an active session was already established from the malicious infrastructure, review
-    results from detection itp_okta_threat_intel_detection.yml.
+    results from detection okta_threat_intel_detection.yml.
   okta_systemlog:
     OIE: |
       eventType eq "security.threat.ioc.detect"
