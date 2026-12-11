@@ -1,4 +1,4 @@
-title: Okta IOC Protection Disabled
+title: Okta IOC Protection Status Changed
 id: b278c75b56f6937149db1db971a9656a
 description: |
   Detects when IOC protection is disabled, meaning known malicious infrastructure will no longer be blocked automatically.
