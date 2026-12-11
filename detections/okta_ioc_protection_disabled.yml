@@ -1,0 +1,30 @@
+title: Okta IOC Protection Disabled
+id: b278c75b56f6937149db1db971a9656a
+description: |
+  Detects when IOC protection is disabled, meaning known malicious infrastructure will no longer be blocked automatically. 
+references:
+  - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
+  - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
+  - https://help.okta.com/oie/en-us/content/topics/security/ioc-protection.htm
+author: Okta
+created_date: '2026-12-11'
+modified_date: '2026-12-11'
+threat:
+  Tactic:
+    - Initial Access
+    - Credential Access
+  Technique:
+    - T1566: Phishing
+    - T1078: Valid Accounts
+    - T1557: Adversary-in-the-Middle
+prevention:
+  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs). By default in Okta Identity Engine, Okta blocks these requests in-line and terminates any existing IdP session linked to the malicious indicator.
+  - Enforce phishing-resistant authenticators in authentication policies to block credential replay from newly rotated attacker infrastructure.
+  - Add corporate egress IPs, VPNs, and SASE/proxy gateways to Trusted Proxies or IP Exempt Zones to avoid blocking legitimate traffic.
+  - Enable Okta Identity Threat Protection (ITP) and Universal Logout to revoke downstream SaaS sessions and reset compromised credentials when an event fires.
+detection:
+  okta_systemlog:
+    OIE: |
+      eventType eq "security.ioc_protection.status.update" #and target.changeDetails.to.status eq "DISABLED", this field is currently not filterable in Okta system log, parse this in your SIEM and filter on it being disabled. 
+false_positives:
+  - Legitimate pre-approved changes by Okta admins to disable the feature. 
