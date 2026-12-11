@@ -11,12 +11,9 @@ created_date: '2026-12-11'
 modified_date: '2026-12-11'
 threat:
   Tactic:
-    - Initial Access
-    - Credential Access
+    - Defense Evasion
   Technique:
-    - T1566: Phishing
-    - T1078: Valid Accounts
-    - T1557: Adversary-in-the-Middle
+    - T1562.001: Impair Defenses - Disable or Modify Tools
 prevention:
   - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs). By default in Okta Identity Engine, Okta blocks these requests in-line and terminates any existing IdP session linked to the malicious indicator.
   - Enforce phishing-resistant authenticators in authentication policies to block credential replay from newly rotated attacker infrastructure.
