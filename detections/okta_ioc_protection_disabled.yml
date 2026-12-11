@@ -1,7 +1,7 @@
 title: Okta IOC Protection Disabled
 id: b278c75b56f6937149db1db971a9656a
 description: |
-  Detects when IOC protection is disabled, meaning known malicious infrastructure will no longer be blocked automatically. 
+  Detects when IOC protection is disabled, meaning known malicious infrastructure will no longer be blocked automatically.
 references:
   - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
   - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
@@ -22,6 +22,6 @@ prevention:
 detection:
   okta_systemlog:
     OIE: |
-      eventType eq "security.ioc_protection.status.update" #and target.changeDetails.to.status eq "DISABLED", this field is currently not filterable in Okta system log, parse this in your SIEM and filter on it being disabled. 
+      eventType eq "security.ioc_protection.status.update" #and target.changeDetails.to.status eq "DISABLED", this field is currently not filterable in Okta system log, parse this in your SIEM and filter on it being disabled.
 false_positives:
-  - Legitimate pre-approved changes by Okta admins to disable the feature. 
+  - Legitimate pre-approved changes by Okta admins to disable the feature.
