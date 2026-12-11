@@ -15,12 +15,13 @@ threat:
     - T1566: Phishing
     - T1078: Valid Accounts
 prevention:
-  - Ensure IoC Protection is turned on under Security > General (enabled by default). When enabled, Okta automatically revokes the session.
-  - Configure ITP entity risk policy to execute universal logout and/or an Okta workflow to automatically contain/remediate the issue.
-  - Configure authentication policies to ensure phishing resistant MFA like Okta Fastpass is used in all authentication flows.
+  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs).
+  - By default, Okta blocks these requests in-line and terminates any existing session linked to the malicious indicator.
+  - Enforce phishing-resistant authenticators in authentication policies to block credential replay from newly rotated attacker infrastructure.
+  - Enable Okta Identity Threat Protection (ITP) and Universal Logout to revoke downstream SaaS sessions and reset compromised credentials when an event fires.
 detection:
   okta_systemlog:
     OIE: |
       eventType eq "user.risk.detect" and debugContext.debugData.risk co "detectionName=Okta Threat Intelligence"
 false_positives:
-  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded.
+  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded. If a flagged source looks legitimate, open a support case with Okta Support and include the System Log event details.
