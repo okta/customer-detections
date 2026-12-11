@@ -1,7 +1,9 @@
-title: Okta IOC Protection Status Changed
+title: Okta IoC Protection Status Changed
 id: b278c75b56f6937149db1db971a9656a
 description: |
-  Detects when IOC protection is disabled, meaning known malicious infrastructure will no longer be blocked automatically.
+  Detects when IoC Protection is enabled or disabled. When it is disabled, Okta still logs
+  detections of known malicious infrastructure but no longer blocks those requests or ends
+  the associated sessions automatically.
 references:
   - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
   - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
@@ -27,4 +29,4 @@ detection:
     OIE: |
       eventType eq "security.ioc_protection.status.update"
 false_positives:
-  - Legitimate pre-approved changes by Okta admins to disable the feature.
+  - Legitimate, pre-approved changes by Okta admins to enable or disable the feature.
