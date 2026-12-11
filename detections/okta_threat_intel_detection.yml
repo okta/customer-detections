@@ -15,7 +15,7 @@ threat:
     - T1566: Phishing
     - T1078: Valid Accounts
 prevention:
-  - This detection automatically kills revokes the Okta session.
+  - Okta automatically revokes the session when IoC Protection is enabled.
   - Configure ITP entity risk policy to execute universal logout and/or an Okta workflow to automatically contain/remediate the issue.
   - Configure authentication policies to ensure phishing resistant MFA like Okta Fastpass is used in all authentication flows.
   - Ensure IoC Protection is turned on under Security > General to revoke sessions automatically.
