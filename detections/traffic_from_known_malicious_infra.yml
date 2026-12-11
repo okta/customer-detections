@@ -1,7 +1,7 @@
 title: Traffic Detected from Known Malicious Infrastructure (IoC Protection)
 id: 8c4e2b9a1f6d4037b5e9c2a8d7f10463
 description: |
-  Detects inbound authentication traffic or active Okta sessions associated with known phishing
+  Detects inbound authentication traffic associated with known phishing
   and account takeover infrastructure curated by Okta Threat Intelligence.
 references:
   - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
