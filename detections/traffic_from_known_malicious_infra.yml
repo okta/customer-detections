@@ -24,11 +24,12 @@ prevention:
   - Enable Okta Identity Threat Protection (ITP) and Universal Logout to revoke downstream SaaS sessions and reset compromised credentials when an event fires.
 detection:
   explanation: |
-    Retrieves in-line IoC Protection evaluations (security.threat.ioc.detect) and scoped
-    retroactive session revocations (user.risk.detect) where Okta Threat Intelligence identifies
-    phishing infrastructure indicators.
+    Retrieves in-line IoC Protection evaluations (security.threat.ioc.detect) events indicating
+    known-malicious traffic was observed and proactively blocked before user interaction.
+    If an active session was already established from the malicious infrastructure, review 
+    results from detection itp_okta_threat_intel_detection.yml.
   okta_systemlog:
     OIE: |
       eventType eq "security.threat.ioc.detect"
 false_positives:
-  - Should not occur because only indicators assessed to be malicious with high confidence are detected. Indicators will not be added if they are shared infrastructure.
+  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded.
