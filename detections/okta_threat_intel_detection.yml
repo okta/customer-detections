@@ -1,0 +1,27 @@
+title: Okta Threat Intelligence Detection
+id: 4e0d20deba09d7f5e99dcdb51c6f677b
+description: |
+  Okta has detected a hit against known malicious infrastructure from Okta Threat Intelligence.
+references:
+  - https://help.okta.com/oie/en-us/content/topics/itp/detections-okta-threat-intelligence.htm
+  - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
+author: Okta
+created_date: '2026-05-11'
+modified_date: '2026-12-11'
+threat:
+  Tactic:
+    - Initial Access
+  Technique:
+    - T1566: Phishing
+    - T1078: Valid Accounts
+prevention:
+  - This detection automatically kills revokes the Okta session. 
+  - Configure ITP entity risk policy to execute universal logout and/or an Okta workflow to automatically contain/remediate the issue.
+  - Configure authentication policies to ensure phishing resistant MFA like Okta Fastpass is used in all authentication flows.
+  - Ensure IoC Protection is turned on under Security > General to revoke sessions automatically. 
+detection:
+  okta_systemlog:
+    OIE: |
+      eventType eq "user.risk.detect" and debugContext.debugData.risk co "detectionName=Okta Threat Intelligence"
+false_positives:
+  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded.
