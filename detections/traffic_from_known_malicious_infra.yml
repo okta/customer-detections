@@ -1,0 +1,35 @@
+title: Traffic Detected from Known Malicious Infrastructure (IoC Protection)
+id: 8c4e2b9a1f6d4037b5e9c2a8d7f10463
+description: |
+  Detects inbound authentication traffic associated with known phishing
+  and account takeover infrastructure curated by Okta Threat Intelligence.
+references:
+  - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
+  - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
+author: Okta
+created_date: '2026-12-11'
+modified_date: '2026-12-11'
+threat:
+  Tactic:
+    - Initial Access
+    - Credential Access
+  Technique:
+    - T1566: Phishing
+    - T1078: Valid Accounts
+    - T1557: Adversary-in-the-Middle
+prevention:
+  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs).
+  - By default, Okta blocks these requests in-line and terminates any existing IdP session linked to the malicious indicator.
+  - Enforce phishing-resistant authenticators in authentication policies to block credential replay from newly rotated attacker infrastructure.
+  - Enable Okta Identity Threat Protection (ITP) and Universal Logout to revoke downstream SaaS sessions and reset compromised credentials when an event fires.
+detection:
+  explanation: |
+    Retrieves in-line IoC Protection evaluations (security.threat.ioc.detect) events indicating
+    known-malicious traffic was observed and proactively blocked before user interaction.
+    If an active session was already established from the malicious infrastructure, review
+    results from detection okta_threat_intel_detection.yml.
+  okta_systemlog:
+    OIE: |
+      eventType eq "security.threat.ioc.detect"
+false_positives:
+  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded. If a flagged source looks legitimate, open a support case with Okta Support and include the System Log event details.

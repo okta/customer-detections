@@ -1,0 +1,32 @@
+title: Okta IoC Protection Status Changed
+id: b278c75b56f6937149db1db971a9656a
+description: |
+  Detects when IoC Protection is enabled or disabled. When it is disabled, Okta still logs
+  detections of known malicious infrastructure but no longer blocks those requests or ends
+  the associated sessions automatically.
+references:
+  - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
+  - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
+  - https://help.okta.com/oie/en-us/content/topics/security/ioc-protection.htm
+author: Okta
+created_date: '2026-12-11'
+modified_date: '2026-12-11'
+threat:
+  Tactic:
+    - Defense Evasion
+  Technique:
+    - T1562.001: Impair Defenses - Disable or Modify Tools
+prevention:
+  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs).
+  - Implement Zero Standing Privileges via Okta Govern Admin Roles (https://help.okta.com/en-us/content/topics/security/governance-admin-roles/govern-admin-roles.htm)
+  - Assign administrators Custom Admin Roles with least permissions required for daily tasks, and require dual authorization for JIT (just-in-time) access to more privileged roles.
+  - Enforce phishing-resistant authenticators for administrator accounts.
+detection:
+  explanation: |
+    The System Log cannot currently filter on target.changeDetails.to.status, so this query matches
+    every IoC Protection status update, including re-enabling. Filter on the DISABLED status in your SIEM.
+  okta_systemlog:
+    OIE: |
+      eventType eq "security.ioc_protection.status.update"
+false_positives:
+  - Legitimate, pre-approved changes by Okta admins to enable or disable the feature.
