@@ -7,8 +7,8 @@ references:
   - https://www.okta.com/blog/threat-intelligence/okta-launches-in-line-detection-of-known-malicious-infrastructur/
   - https://support.okta.com/help/s/article/okta-launches-in-line-detection-of-known-phishing-infrastructure
 author: Okta
-created_date: '2026-12-09'
-modified_date: '2026-12-09'
+created_date: '2026-12-11'
+modified_date: '2026-12-11'
 threat:
   Tactic:
     - Initial Access
