@@ -18,9 +18,9 @@ threat:
     - T1078: Valid Accounts
     - T1557: Adversary-in-the-Middle
 prevention:
-  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs). By default in Okta Identity Engine, Okta blocks these requests in-line and terminates any existing IdP session linked to the malicious indicator.
+  - Keep IoC Protection enabled under Security > General (on by default for commercial Okta Identity Engine orgs).
+  - By default, Okta blocks these requests in-line and terminates any existing IdP session linked to the malicious indicator.
   - Enforce phishing-resistant authenticators in authentication policies to block credential replay from newly rotated attacker infrastructure.
-  - Add corporate egress IPs, VPNs, and SASE/proxy gateways to Trusted Proxies or IP Exempt Zones to avoid blocking legitimate traffic.
   - Enable Okta Identity Threat Protection (ITP) and Universal Logout to revoke downstream SaaS sessions and reset compromised credentials when an event fires.
 detection:
   explanation: |
@@ -32,4 +32,4 @@ detection:
     OIE: |
       eventType eq "security.threat.ioc.detect"
 false_positives:
-  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded.
+  - Rare, as only high-confidence indicators are used and shared infrastructure is excluded. If a flagged source looks legitimate, open a support case with Okta Support and include the System Log event details.
