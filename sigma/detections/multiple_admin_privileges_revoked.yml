@@ -1,0 +1,57 @@
+title: Okta Administrator Privileges Revoked
+id: 4163f7ec-697c-4f4f-bf87-034f2c1dc24e
+name: okta_admin_privileges_revoked
+status: test
+description: |-
+  Matches each successful Okta administrator privilege revocation (user.account.privilege.revoke), logged when a role is removed from an administrator or an administrator is deactivated. It is the building block of the correlation rule below and is not meant to alert on its own.
+references:
+    - https://developer.okta.com/docs/reference/api/event-types/
+    - https://attack.mitre.org/techniques/T1531/
+author: Okta
+date: 2026-12-16
+tags:
+    - attack.impact
+    - attack.t1531
+logsource:
+    product: okta
+    service: okta
+detection:
+    selection:
+        eventType: user.account.privilege.revoke
+        outcome.result: SUCCESS
+    condition: selection
+falsepositives:
+    - Single revocations during normal offboarding or role changes.
+level: informational
+---
+title: Multiple Administrator Privileges Revoked by One Actor
+id: 678c45e7-8b8f-4122-a6ad-1e8851028146
+status: test
+description: |-
+  Detects one actor revoking administrator privileges from several administrators in a short period. An adversary who controls an administrator account may remove the other administrators to block response and recovery, and to stay in control of the org (MITRE T1531, Account Access Removal).
+  Prevention: enable Protected Actions, limit Super Administrators and use Custom Admin Roles, grant administrator roles for a limited time with Okta Identity Governance admin roles, and keep a protected break-glass Super Administrator account.
+  Default: alert when one actor revokes privileges from 3 or more distinct administrators within 6 hours. Raise the threshold or the window if offboarding in your org routinely removes several administrators at once, and exclude approved automation actors.
+references:
+    - https://developer.okta.com/docs/reference/api/event-types/
+    - https://help.okta.com/oie/en-us/content/topics/security/admin-console-protected-actions.htm
+    - https://attack.mitre.org/techniques/T1531/
+author: Okta
+date: 2026-12-16
+tags:
+    - attack.impact
+    - attack.t1531
+correlation:
+    type: value_count
+    rules:
+        - okta_admin_privileges_revoked
+    group-by:
+        - actor.alternateId
+    timespan: 6h
+    condition:
+        gte: 3
+        field: target.alternateId
+falsepositives:
+    - Planned offboarding or an administrator clean-up that removes several administrators at once. Confirm against the change request and tune the threshold.
+    - Okta's own processes and approved automation (expiry of time-bound administrator roles, identity governance or provisioning integrations) recorded under a system or service actor. Confirm the actor, then exclude it or give it a higher threshold.
+    - A role restructuring project that moves administrators to different roles.
+level: medium
