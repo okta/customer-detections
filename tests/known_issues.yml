@@ -1,0 +1,27 @@
+# Existing files that break a check in tests/schema_checks.py.
+#
+# The checks run on every detection and hunt, so new and changed files must pass them. The
+# files below were already merged with these problems; they are listed so CI stays green
+# until they are fixed. When you fix a file, remove its entry (the test fails if a listed
+# file passes). Do not add a new file here; fix the file instead.
+#
+# Format: <check name>: [list of paths relative to the repository root]. The MITRE mapping (threat) is optional and only produces warnings, so it is not listed.
+dates:
+  - detections/fastpass_auth_via_suspicious_binary.yml
+  - detections/new_super_admin_added_or_removed.yml
+references:
+  - detections/device_enrolled_with_nonstandard_hostname.yml
+  - detections/device_registered_to_multiple_users.yml
+  - detections/new_super_admin_added_or_removed.yml
+  - detections/phone_number_registered_to_multiple_users.yml
+  - detections/rapid_application_access.yml
+  - hunts/hunt_app_password_reveal.yml
+  - hunts/hunt_authentication_policy_denies.yml
+file_name:
+  - detections/suspicious_use_of_an_Okta_Session_Cookie.yml
+  - hunts/hunt_rejected_MFA_pushes.yml
+author:
+  - detections/new_ad_agent_created.yml
+  - detections/new_super_admin_added_or_removed.yml
+  - hunts/hunt_ad_user_imported.yml
+  - hunts/hunt_rich_client_abuse.yml
