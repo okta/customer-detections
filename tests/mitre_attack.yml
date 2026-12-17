@@ -1,0 +1,72 @@
+# MITRE ATT&CK reference data used by tests/schema_checks.py.
+#
+# tactics: the tactic names allowed in `threat.Tactic`.
+# techniques: the ids allowed in `threat.Technique`, with the MITRE name of each. A
+#   sub-technique is listed by its own name; a detection may write either "Sub-technique name"
+#   or "Parent name: Sub-technique name" (quote it, because YAML reads ": " inside a value as a new key).
+#
+# To use a technique that is not listed, look up its id and name at https://attack.mitre.org
+# and add it here in the same pull request.
+tactics:
+  - Reconnaissance
+  - Resource Development
+  - Initial Access
+  - Execution
+  - Persistence
+  - Privilege Escalation
+  - Defense Evasion
+  - Credential Access
+  - Discovery
+  - Lateral Movement
+  - Collection
+  - Command and Control
+  - Exfiltration
+  - Impact
+
+techniques:
+  T1069: Permission Groups Discovery
+  T1078: Valid Accounts
+  T1078.002: Domain Accounts
+  T1078.004: Cloud Accounts
+  T1087: Account Discovery
+  T1087.004: Cloud Account
+  T1090: Proxy
+  T1098: Account Manipulation
+  T1098.001: Additional Cloud Credentials
+  T1098.003: Additional Cloud Roles
+  T1098.005: Device Registration
+  T1110: Brute Force
+  T1110.003: Password Spraying
+  T1110.004: Credential Stuffing
+  T1134: Access Token Manipulation
+  T1136: Create Account
+  T1136.003: Cloud Account
+  T1185: Browser Session Hijacking
+  T1199: Trust Relationship
+  T1484: Domain or Tenant Policy Modification
+  T1484.002: Trust Modification
+  T1489: Service Stop
+  T1528: Steal Application Access Token
+  T1531: Account Access Removal
+  T1538: Cloud Service Dashboard
+  T1539: Steal Web Session Cookie
+  T1548: Abuse Elevation Control Mechanism
+  T1548.003: Sudo and Sudo Caching
+  T1550: Use Alternate Authentication Material
+  T1550.001: Application Access Token
+  T1550.004: Web Session Cookie
+  T1555: Credentials from Password Stores
+  T1556: Modify Authentication Process
+  T1556.006: Multi-Factor Authentication
+  T1556.007: Hybrid Identity
+  T1557: Adversary-in-the-Middle
+  T1562: Impair Defenses
+  T1562.001: Disable or Modify Tools
+  T1562.003: Impair Command History Logging
+  T1562.007: Disable or Modify Cloud Firewall
+  T1562.008: Disable or Modify Cloud Logs
+  T1566: Phishing
+  T1586: Compromise Accounts
+  T1604: Proxy Through Victim
+  T1621: Multi-Factor Authentication Request Generation
+  T1656: Impersonation
