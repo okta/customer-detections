@@ -117,7 +117,7 @@ def test_string_lists_fail(field, value):
 
 @pytest.mark.parametrize(
     "value",
-    ["https://example.com", [None], ["Threat Research"], ["http://help.okta.com/"], [["https://a.com"]], ["https://ok.com", ""]],
+    ["https://example.com", [None], ["Threat Research"], ["http://help.okta.com/"], [["https://a.com"]], ["https://ok.com", ""], []],
 )
 def test_references_fail(value):
     assert sc.check_references(broken(references=value))
@@ -155,7 +155,7 @@ def test_hunt_file_name_passes(tmp_path):
 
 @pytest.mark.parametrize(
     "author",
-    [None, "", "okta", "Datadog", ["Datadog"], ["Okta", "Okta"], ["Okta", ""], [], ["Okta", None], ["Okta", "Datadog"], ["datadog", "Zeta", "Okta"]],
+    [None, "", "okta", "Datadog", ["Datadog"], ["Okta", "Okta"], ["Okta", "okta"], ["Okta", ""], [], ["Okta", None], ["Okta", "Datadog"], ["datadog", "Zeta", "Okta"]],
 )
 def test_author_fails(author):
     assert sc.check_author(broken(author=author))
@@ -188,6 +188,13 @@ def test_unchanged_modified_date_fails():
 
 def test_modified_date_going_backwards_fails():
     assert sc.compare_with_base(VALID, broken(modified_date="2025-01-15"))
+
+
+def test_second_edit_on_the_same_day_passes():
+    import datetime
+
+    today = datetime.date.today().isoformat()
+    assert sc.compare_with_base(broken(modified_date=today), broken(description="Edited again.", modified_date=today)) == []
 
 
 def test_edit_with_new_modified_date_passes():

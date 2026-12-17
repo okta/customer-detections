@@ -177,6 +177,8 @@ def check_references(data, path=None):
     value = data["references"]
     if not isinstance(value, list):
         return [f"references must be a list of https links, got {type(value).__name__}"]
+    if not value:
+        return ["references is an empty list; add a link or remove the key"]
     problems = []
     for entry in value:
         if not isinstance(entry, str) or not re.match(r"^https://\S+$", entry):
@@ -210,7 +212,7 @@ def check_author(data, path=None):
     if isinstance(author, list) and author:
         if not all(isinstance(a, str) and a.strip() for a in author):
             return ["author list must contain only non-empty strings"]
-        if len(set(author)) != len(author):
+        if len({a.lower() for a in author}) != len(author):
             return [f"author list has duplicates: {author!r}"]
         if "Okta" not in author:
             return [f"author list must include 'Okta', got {author!r}"]
@@ -253,7 +255,9 @@ def compare_with_base(old, new):
         )
     old_modified = _parse_date(old.get("modified_date"))
     new_modified = _parse_date(new.get("modified_date"))
-    if new.get("modified_date") == old.get("modified_date"):
+    today = {datetime.date.today().isoformat(), datetime.datetime.now(datetime.timezone.utc).date().isoformat()}
+    if new.get("modified_date") == old.get("modified_date") and new.get("modified_date") not in today:
+        # Equal is fine when the base already carries today's date (a second edit on the same day)
         problems.append(
             f"file changed but modified_date is still {new.get('modified_date')!r}; set it to the date of the change"
         )
