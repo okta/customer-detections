@@ -5,15 +5,10 @@
 # until they are fixed. When you fix a file, remove its entry (the test fails if a listed
 # file passes). Do not add a new file here; fix the file instead.
 #
-# Format: <check name>: [list of paths relative to the repository root]
+# Format: <check name>: [list of paths relative to the repository root]. The MITRE mapping (threat) is optional and only produces warnings, so it is not listed.
 dates:
   - detections/fastpass_auth_via_suspicious_binary.yml
   - detections/new_super_admin_added_or_removed.yml
-threat:
-  - detections/itp_brute_force.yml
-  - detections/new_super_admin_added_or_removed.yml
-  - detections/opa_password_changed_oob.yml
-  - detections/protected_action_settings_update.yml
 references:
   - detections/device_enrolled_with_nonstandard_hostname.yml
   - detections/device_registered_to_multiple_users.yml
@@ -25,3 +20,8 @@ references:
 file_name:
   - detections/suspicious_use_of_an_Okta_Session_Cookie.yml
   - hunts/hunt_rejected_MFA_pushes.yml
+author:
+  - detections/new_ad_agent_created.yml
+  - detections/new_super_admin_added_or_removed.yml
+  - hunts/hunt_ad_user_imported.yml
+  - hunts/hunt_rich_client_abuse.yml

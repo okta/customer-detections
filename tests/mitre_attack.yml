@@ -5,6 +5,11 @@
 #   sub-technique is listed by its own name; a detection may write either "Sub-technique name"
 #   or "Parent name: Sub-technique name" (quote it, because YAML reads ": " inside a value as a new key).
 #
+# This is a snapshot, not the live matrix. ATT&CK v19 and later split Defense Evasion into Stealth
+# and Defense Impairment and renumbered some techniques (Impair Defenses T1562 became T1685 and its
+# sub-techniques changed). The repo's files still use the older tactic and ids, so both tactic
+# names are accepted and the older ids stay listed until the files are migrated.
+#
 # To use a technique that is not listed, look up its id and name at https://attack.mitre.org
 # and add it here in the same pull request.
 tactics:
@@ -15,6 +20,8 @@ tactics:
   - Persistence
   - Privilege Escalation
   - Defense Evasion
+  - Stealth
+  - Defense Impairment
   - Credential Access
   - Discovery
   - Lateral Movement

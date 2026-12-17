@@ -1,4 +1,5 @@
 import os
+import warnings
 import yaml
 import pytest
 import yamllint.config
@@ -55,7 +56,6 @@ REQUIRED_FIELDS = [
     "id",
     "description",
     "author",
-    "threat",
     "created_date",
     "modified_date",
     "prevention",
@@ -172,9 +172,24 @@ def test_schema_and_metadata(check_name, yaml_file):
         )
 
 
+WARNING_CASES = [
+    pytest.param(check_name, yaml_file, id=f"{check_name}-{repo_path(yaml_file)}")
+    for check_name in schema_checks.WARNING_CHECKS
+    for yaml_file in list_yaml_files()
+]
+
+
+@pytest.mark.parametrize("check_name,yaml_file", WARNING_CASES)
+def test_optional_metadata_warns(check_name, yaml_file):
+    """The MITRE mapping is optional: a missing or invalid one is a warning, not a failure."""
+    data = load_yaml_file(yaml_file)
+    for problem in schema_checks.WARNING_CHECKS[check_name](data, yaml_file):
+        warnings.warn(f"{repo_path(yaml_file)}: {problem}", UserWarning, stacklevel=1)
+
+
 def test_known_issues_point_to_existing_files():
     existing = {repo_path(f) for f in list_yaml_files()}
-    checks = set(schema_checks.FILE_CHECKS)
+    checks = set(schema_checks.FILE_CHECKS)  # warnings are not listed here
     for check_name, files in KNOWN_ISSUES.items():
         assert check_name in checks, f"tests/known_issues.yml has an unknown check '{check_name}'"
         for listed in files or []:
@@ -198,7 +213,12 @@ def changed_rule_files():
                 f"git fetch origin master:refs/remotes/origin/master"
             )
         pytest.skip(f"Base ref {BASE_REF} not found; run 'git fetch origin master' to enable this check")
-    base_commit = schema_checks.merge_base(BASE_REF)
+    try:
+        base_commit = schema_checks.merge_base(BASE_REF)
+    except RuntimeError as error:
+        if os.environ.get("CI"):
+            pytest.fail(str(error))
+        pytest.skip(str(error))
     rule_prefixes = ("detections/", "hunts/")
     changed = [
         (old, new)

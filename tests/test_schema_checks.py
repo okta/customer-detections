@@ -58,6 +58,7 @@ def test_id_format_fails(value):
         {"modified_date": "2025-02-30"},
         {"modified_date": None},
         {"modified_date": "2024-12-31"},
+        {"created_date": "2999-01-01", "modified_date": "2999-01-02"},
     ],
 )
 def test_dates_fail(changes):
@@ -87,7 +88,7 @@ def test_unquoted_date_fails():
         {"Tactic": ["Persistence"], "Technique": [{"T1556.006": "Hybrid Identity"}]},
     ],
 )
-def test_threat_fails(threat):
+def test_threat_fails(threat):  # reported as a warning in CI, see WARNING_CHECKS
     assert sc.check_threat(broken(threat=threat))
 
 
@@ -154,18 +155,28 @@ def test_hunt_file_name_passes(tmp_path):
 
 @pytest.mark.parametrize(
     "author",
-    [None, "", "okta", "Datadog", ["Datadog"], ["Okta", "Okta"], ["Okta", ""], [], ["Okta", None]],
+    [None, "", "okta", "Datadog", ["Datadog"], ["Okta", "Okta"], ["Okta", ""], [], ["Okta", None], ["Okta", "Datadog"], ["datadog", "Zeta", "Okta"]],
 )
 def test_author_fails(author):
     assert sc.check_author(broken(author=author))
 
 
-@pytest.mark.parametrize("author", ["Okta", ["Okta"], ["Okta", "Datadog"], ["Datadog", "Okta"]])
+@pytest.mark.parametrize("author", ["Okta", ["Okta"], ["Datadog", "Okta"], ["Alpha", "Datadog", "Okta"]])
 def test_author_passes(author):
     assert sc.check_author(broken(author=author)) == []
 
 
 # -------- comparison with the base branch ---------
+
+def test_unreadable_base_file_fails_cleanly():
+    assert sc.compare_with_base(None, VALID)
+
+
+def test_new_tactic_names_are_accepted():
+    for tactic in ("Stealth", "Defense Impairment", "Defense Evasion"):
+        data = broken(threat={"Tactic": [tactic], "Technique": [{"T1078": "Valid Accounts"}]})
+        assert sc.check_threat(data) == []
+
 
 def test_changed_id_fails():
     assert sc.compare_with_base(VALID, broken(id="f" * 32, modified_date="2025-03-01"))
@@ -226,3 +237,19 @@ def test_changed_files_includes_uncommitted_edits_and_edited_renames(repo):
 def test_base_ref_available(repo):
     assert sc.base_ref_available("master", cwd=str(repo))
     assert not sc.base_ref_available("origin/master", cwd=str(repo))
+
+
+def test_threat_is_optional_and_only_warns():
+    data = broken()
+    del data["threat"]
+    assert "threat" not in sc.FILE_CHECKS
+    assert "threat" in sc.WARNING_CHECKS
+    assert sc.check_threat(data)  # a missing mapping is reported
+
+
+def test_merge_base_error_mentions_shallow_clone(repo):
+    git(repo, "clone", "--depth", "1", f"file://{repo}", str(repo) + "_shallow")
+    shallow = str(repo) + "_shallow"
+    assert sc.is_shallow(cwd=shallow)
+    with pytest.raises(RuntimeError, match="unshallow"):
+        sc.merge_base("origin/nope", cwd=shallow)

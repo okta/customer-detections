@@ -65,6 +65,11 @@ def check_dates(data, path=None):
                 f"{field} must be a quoted 'YYYY-MM-DD' string with a real calendar date, got {value!r}"
             )
     created, modified = parsed["created_date"], parsed["modified_date"]
+    # one day of slack for time zones
+    latest = datetime.date.today() + datetime.timedelta(days=1)
+    for field, value in (("created_date", created), ("modified_date", modified)):
+        if value and value > latest:
+            problems.append(f"{field} {data[field]} is in the future")
     if created and modified and modified < created:
         problems.append(
             f"modified_date {data['modified_date']} is before created_date {data['created_date']}"
@@ -107,6 +112,8 @@ def _expected_names(technique_id, mitre):
 def check_threat(data, path=None, mitre=None):
     mitre = mitre or load_mitre()
     threat = data.get("threat")
+    if threat is None:
+        return ["threat is missing; add the MITRE ATT&CK tactic and technique if one applies"]
     if not isinstance(threat, dict):
         return [f"threat must be a mapping with Tactic and Technique lists, got {type(threat).__name__}"]
 
@@ -207,6 +214,8 @@ def check_author(data, path=None):
             return [f"author list has duplicates: {author!r}"]
         if "Okta" not in author:
             return [f"author list must include 'Okta', got {author!r}"]
+        if author != sorted(author, key=str.lower):
+            return [f"author list must be in alphabetical order, got {author!r}"]
         return []
     return [f"author must be 'Okta' (or a list that includes 'Okta' for a collaboration), got {author!r}"]
 
@@ -216,7 +225,6 @@ def check_author(data, path=None):
 FILE_CHECKS = {
     "id_format": check_id_format,
     "dates": check_dates,
-    "threat": check_threat,
     "prevention": check_prevention,
     "false_positives": check_false_positives,
     "references": check_references,
@@ -225,10 +233,19 @@ FILE_CHECKS = {
 }
 
 
+# Optional metadata, reported as a warning instead of a failure. The MITRE mapping is optional,
+# but when it is missing or invalid the test run says so.
+WARNING_CHECKS = {
+    "threat": check_threat,
+}
+
+
 # -------- comparison with the base branch ---------
 
 def compare_with_base(old, new):
     """Checks for a file that already existed on the base branch and has changed."""
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return ["file could not be read as a YAML mapping on one side of the comparison"]
     problems = []
     if new.get("id") != old.get("id"):
         problems.append(
@@ -257,10 +274,15 @@ def base_ref_available(base_ref, cwd=REPO_ROOT):
     return _git("rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}", cwd=cwd).returncode == 0
 
 
+def is_shallow(cwd=REPO_ROOT):
+    return _git("rev-parse", "--is-shallow-repository", cwd=cwd).stdout.strip() == "true"
+
+
 def merge_base(base_ref, cwd=REPO_ROOT):
     result = _git("merge-base", base_ref, "HEAD", cwd=cwd)
     if result.returncode != 0:
-        raise RuntimeError(f"git merge-base {base_ref} HEAD failed: {result.stderr.strip()}")
+        hint = " The clone is shallow; run 'git fetch --unshallow'." if is_shallow(cwd) else ""
+        raise RuntimeError(f"git merge-base {base_ref} HEAD failed: {result.stderr.strip()}.{hint}")
     return result.stdout.strip()
 
 

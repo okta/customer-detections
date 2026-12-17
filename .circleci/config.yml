@@ -17,7 +17,9 @@ jobs:
       - run:
           name: Fetch base branch
           # The tests compare changed files with master (id unchanged, modified_date updated)
-          command: git fetch origin master:refs/remotes/origin/master
+          command: |
+            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --unshallow; fi
+            git fetch origin master:refs/remotes/origin/master
       - run:
           name: Run Pytest
           command: pytest
