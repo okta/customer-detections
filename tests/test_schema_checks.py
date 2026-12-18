@@ -282,13 +282,14 @@ def test_event_types_file_is_the_okta_catalog_snapshot():
     [
         'eventType eq "user.session.start"',
         'eventType eq "user.session.start" and outcome.result eq "FAILURE"',
-        'EVENTTYPE'.replace("EVENTTYPE", 'eventType EQ "user.session.start" AND outcome.result eq "FAILURE"'),
+        'eventType EQ "user.session.start" AND outcome.result eq "FAILURE"',
         'eventType sw "user.account.privilege" and not (actor.alternateId eq "a@example.com" or actor.alternateId eq "b@example.com")',
         'eventType co "user.authentication" and debugContext.debugData.behaviors co "New Device=POSITIVE"',
         'transaction.detail.requestApiTokenId pr and (outcome.result eq "SUCCESS" or outcome.result eq "ALLOW")',
         'eventType eq "user.session.start" and displayMessage eq "has a # inside quotes"',
         'eventType eq "user.session.start" and displayMessage eq "say \\"hi\\""',
         'client.geographicalContext.city eq "Paris" and published gt "2025-01-01T00:00:00Z"',
+        'eventType eq "user.session.start" and securityContext.isProxy eq true and transaction.detail.count gt 5',
     ],
 )
 def test_system_log_filter_accepts_valid_filters(text):
@@ -309,6 +310,9 @@ def test_system_log_filter_accepts_valid_filters(text):
         ('eventType eq', "no value"),
         ('eventType eq and outcome.result eq "SUCCESS"', "no value"),
         ('eventType eq "user.session.start" and', "expected"),
+        ('eventType eq ["user.session.start"]', "has no lists"),
+        ('eventType eq user.session.start', "must be in double quotes"),
+        ('actor.alternateId eq a@example.com', "must be in double quotes"),
         ('eventType eq "user.session.start" outcome.result eq "SUCCESS"', "expected and, or"),
         ('and eventType eq "user.session.start"', "expected a field name"),
         ('eventType in ["system.api_token.create", "system.api_token.update"]', "has no lists"),
@@ -389,6 +393,11 @@ FILTER_OK = 'eventType eq "user.session.start" and outcome.result eq "SUCCESS"'
     [
         (DD_OK, FILTER_OK),
         ("source:okta @evt.name:user.session.start", 'eventType eq "user.session.start"'),
+        ("(source:okta) @evt.name:user.session.start", 'eventType eq "user.session.start"'),
+        ("source:okta (@evt.name:user.session.start)", 'eventType eq "user.session.start"'),
+        ("source:okta @evt.name:(user.session.start OR user.session.end)", 'eventType eq "user.session.start" or eventType eq "user.session.end"'),
+        ('source:okta @evt.name:"user.session.start"', 'eventType eq "user.session.start"'),
+        ("source:okta @evt.name:user.session.* -@evt.name:user.session.end", 'eventType sw "user.session"'),
         ("source:okta @evt.name:user.account.privilege.* @evt.outcome:SUCCESS", 'eventType sw "user.account.privilege" and outcome.result eq "SUCCESS"'),
         ("source:okta @evt.name:user.authentication* @evt.outcome:SUCCESS", 'eventType co "user.authentication" and outcome.result eq "SUCCESS"'),
         ('source:okta @transaction.detail.requestApiTokenId:* @evt.outcome:("SUCCESS" OR "ALLOW")', 'transaction.detail.requestApiTokenId pr and (outcome.result eq "SUCCESS" or outcome.result eq "ALLOW")'),
@@ -402,7 +411,12 @@ def test_datadog_variant_accepts_the_convention(dd, filter_text):
 @pytest.mark.parametrize(
     "dd, filter_text, fragment",
     [
-        ("@evt.name:user.session.start @evt.outcome:SUCCESS", FILTER_OK, "source:okta"),
+        ("@evt.name:user.session.start @evt.outcome:SUCCESS", FILTER_OK, "include source:okta"),
+        ("source:oktaX @evt.name:user.session.start @evt.outcome:SUCCESS", FILTER_OK, "include source:okta"),
+        ("source:okta @evt.name:(user.session.starts OR user.session.end) @evt.outcome:SUCCESS", FILTER_OK, "does not match any Okta event type"),
+        ("source:okta -@evt.name:user.session.start @evt.outcome:SUCCESS", FILTER_OK, "no matching @evt.name"),
+        ("source:okta @evt.name:user.session.start @evt.outcome:SUCCESSFUL", FILTER_OK, "no @evt.outcome:SUCCESS"),
+        ("source:okta @evt.name:user.session.start -@evt.outcome:SUCCESS", FILTER_OK, "no @evt.outcome:SUCCESS"),
         ("source:okta @evt.name:user.session.starts @evt.outcome:SUCCESS", FILTER_OK, "does not match any Okta event type"),
         ("source:okta @evt.name:user.session.end @evt.outcome:SUCCESS", FILTER_OK, "no matching @evt.name"),
         ("source:okta @evt.outcome:SUCCESS", FILTER_OK, "no matching @evt.name"),

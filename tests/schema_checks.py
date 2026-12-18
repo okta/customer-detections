@@ -6,6 +6,7 @@ tests/test_schema_checks.py can prove that each one fails on a deliberately brok
 """
 
 import datetime
+import functools
 import os
 import re
 import subprocess
@@ -28,11 +29,12 @@ def load_mitre():
         return yaml.safe_load(f)
 
 
+@functools.lru_cache(maxsize=1)
 def load_event_types():
-    """The Okta event types from tests/okta_event_types.txt, as a set."""
+    """The Okta event types from tests/okta_event_types.txt, as a frozenset."""
     with open(EVENT_TYPES_FILE, "r", encoding="utf-8") as f:
         lines = (line.strip() for line in f)
-        return {line for line in lines if line and not line.startswith("#")}
+        return frozenset(line for line in lines if line and not line.startswith("#"))
 
 
 # -------- id ---------
@@ -229,10 +231,12 @@ def check_author(data, path=None):
 
 FILTER_OPERATORS = {"eq", "ne", "sw", "ew", "co", "gt", "ge", "lt", "le"}
 FILTER_LOGIC = {"and", "or", "not"}
+# Only numbers, true, false and null may be written without quotes.
+BARE_VALUE_RE = re.compile(r"^(?:-?\d+(?:\.\d+)?|true|false|null)$", re.IGNORECASE)
 # The System Log API rejects the contains operator on these fields.
 NO_CONTAINS_FIELDS = {"debugContext.debugData.url", "debugContext.debugData.requestUri"}
 
-_TOKEN_RE = re.compile(r'''\s*(?:(?P<string>"(?:[^"\\]|\\.)*")|(?P<paren>[()])|(?P<word>[A-Za-z0-9_.\-@\[\]]+))''')
+_TOKEN_RE = re.compile(r'''\s*(?:(?P<string>"(?:[^"\\]|\\.)*")|(?P<paren>[()])|(?P<word>[A-Za-z0-9_.\-@]+))''')
 
 
 class FilterError(Exception):
@@ -257,9 +261,10 @@ def _tokenize(text):
                 )
             if bad == '"':
                 raise FilterError("unterminated quote")
-            if bad == ",":
+            if bad in ",[]":
                 raise FilterError(
-                    "unexpected character ','; the filter language has no lists (no in [..]), repeat the condition joined with or"
+                    f"unexpected character {bad!r}; the filter language has no lists (no in [..]), "
+                    "repeat the condition joined with or"
                 )
             raise FilterError(f"unexpected character {bad!r}")
         kind = match.lastgroup
@@ -353,6 +358,8 @@ class _FilterParser:
             raise FilterError(f"{attribute} {operator} has no value (found {value!r})")
         if kind == "string":
             value = value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        elif not BARE_VALUE_RE.match(value):
+            raise FilterError(f"the value {value!r} for {attribute} {operator} must be in double quotes")
         self.comparisons.append((attribute, operator, value))
 
 
@@ -423,6 +430,24 @@ def _name_pattern(name):
     return re.compile("^" + ".*".join(re.escape(part) for part in name.split("*")) + "$")
 
 
+def _datadog_values(text, attribute):
+    """(value, excluded) pairs for @attribute in a Datadog query.
+
+    Handles a single value, a quoted value and a parenthesized group such as @evt.name:(a OR b).
+    A term with a leading - is an exclusion.
+    """
+    values = []
+    for match in re.finditer(r"(?P<neg>-?)@" + re.escape(attribute) + r":(?P<value>\([^)]*\)|[^\s()]+)", text):
+        raw = match.group("value")
+        if raw.startswith("("):
+            parts = [part for part in re.split(r"\s+", raw.strip("()")) if part.upper() not in ("OR", "AND", "")]
+        else:
+            parts = [raw]
+        for part in parts:
+            values.append((part.strip('"'), bool(match.group("neg"))))
+    return values
+
+
 def check_datadog_variant(data, path=None, event_types=None):
     """The Datadog query follows the convention and matches the System Log filter."""
     text = _datadog_query(data)
@@ -432,12 +457,14 @@ def check_datadog_variant(data, path=None, event_types=None):
         return ["the Datadog query must be a non-empty string"]
     known = event_types if event_types is not None else load_event_types()
     problems = []
-    if "source:okta" not in text:
-        problems.append("the Datadog query must start with source:okta")
-    names = [name.strip('"') for name in re.findall(r"@evt\.name:(\S+)", text)]
-    for name in names:
-        if not any(_name_pattern(name).match(known_name) for known_name in known):
+    if not re.search(r"(?<![^\s(])source:okta(?![^\s)])", text):
+        problems.append("the Datadog query must include source:okta")
+    names = _datadog_values(text, "evt.name")
+    for name, _excluded in names:
+        pattern = _name_pattern(name)
+        if not any(pattern.match(known_name) for known_name in known):
             problems.append(f"@evt.name:{name} does not match any Okta event type")
+    included = [name for name, excluded in names if not excluded]
 
     filter_text = _oie_filter(data)
     comparisons = []
@@ -446,21 +473,21 @@ def check_datadog_variant(data, path=None, event_types=None):
             comparisons = parse_filter(filter_text)
         except FilterError:
             comparisons = []  # reported by the System Log filter check
+    outcomes = {value.upper() for value, excluded in _datadog_values(text, "evt.outcome") if not excluded}
     for field, operator, value in comparisons:
         if field == "eventType" and operator in ("eq", "sw", "co") and value is not None:
             if operator == "eq":
-                covered = any(_name_pattern(name).match(value) for name in names)
+                covered = any(_name_pattern(name).match(value) for name in included)
             elif operator == "sw":
-                covered = any(name.startswith(value) for name in names)
+                covered = any(name.startswith(value) for name in included)
             else:
-                covered = any(value in name for name in names)
+                covered = any(value in name for name in included)
             if not covered:
                 problems.append(
                     f"the System Log filter has eventType {operator} {value!r} but the Datadog query has no matching @evt.name"
                 )
         if field == "outcome.result" and operator == "eq" and value is not None:
-            outcomes = " ".join(re.findall(r"@evt\.outcome:(\([^)]*\)|\S+)", text))
-            if value.lower() not in outcomes.lower():
+            if value.upper() not in outcomes:
                 problems.append(
                     f"the System Log filter has outcome.result eq {value!r} but the Datadog query has no @evt.outcome:{value}"
                 )
