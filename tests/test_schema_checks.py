@@ -260,3 +260,198 @@ def test_merge_base_error_mentions_shallow_clone(repo):
     assert sc.is_shallow(cwd=shallow)
     with pytest.raises(RuntimeError, match="unshallow"):
         sc.merge_base("origin/nope", cwd=shallow)
+
+
+# -------- System Log filter, Datadog variant, explanation ---------
+
+def with_filter(text, **extra):
+    data = copy.deepcopy(VALID)
+    data["detection"] = {"okta_systemlog": {"OIE": text, **extra}}
+    return data
+
+
+def test_event_types_file_is_the_okta_catalog_snapshot():
+    known = sc.load_event_types()
+    assert len(known) > 1000
+    assert {"user.session.start", "user.account.privilege.revoke", "system.api_token.create"} <= known
+    assert not any(name.startswith("#") or " " in name for name in known)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'eventType eq "user.session.start"',
+        'eventType eq "user.session.start" and outcome.result eq "FAILURE"',
+        'EVENTTYPE'.replace("EVENTTYPE", 'eventType EQ "user.session.start" AND outcome.result eq "FAILURE"'),
+        'eventType sw "user.account.privilege" and not (actor.alternateId eq "a@example.com" or actor.alternateId eq "b@example.com")',
+        'eventType co "user.authentication" and debugContext.debugData.behaviors co "New Device=POSITIVE"',
+        'transaction.detail.requestApiTokenId pr and (outcome.result eq "SUCCESS" or outcome.result eq "ALLOW")',
+        'eventType eq "user.session.start" and displayMessage eq "has a # inside quotes"',
+        'eventType eq "user.session.start" and displayMessage eq "say \\"hi\\""',
+        'client.geographicalContext.city eq "Paris" and published gt "2025-01-01T00:00:00Z"',
+    ],
+)
+def test_system_log_filter_accepts_valid_filters(text):
+    assert sc.check_system_log_filter(with_filter(text)) == []
+
+
+@pytest.mark.parametrize(
+    "text, fragment",
+    [
+        ('eventType eq "user.session.start" and (outcome.result eq "SUCCESS"', "missing )"),
+        ('eventType eq "user.session.start") and outcome.result eq "SUCCESS"', "extra )"),
+        ('eventType eq "user.session.start"\n# only successes\nand outcome.result eq "SUCCESS"', "inline #"),
+        ('eventType eq "user.session.start" and outcome.result eq "SUCCESS"  # note', "inline #"),
+        ('eventType eq "user.session.start and outcome.result eq "SUCCESS"', None),
+        ('eventType eq "user.session.start', "unterminated quote"),
+        ('eventType "user.session.start"', "is not an operator"),
+        ('eventType eqq "user.session.start"', "is not an operator"),
+        ('eventType eq', "no value"),
+        ('eventType eq and outcome.result eq "SUCCESS"', "no value"),
+        ('eventType eq "user.session.start" and', "expected"),
+        ('eventType eq "user.session.start" outcome.result eq "SUCCESS"', "expected and, or"),
+        ('and eventType eq "user.session.start"', "expected a field name"),
+        ('eventType in ["system.api_token.create", "system.api_token.update"]', "has no lists"),
+        ('eventType eq "user.session.start", outcome.result eq "SUCCESS"', "has no lists"),
+        ("", "non-empty"),
+        ("   \n", "non-empty"),
+    ],
+)
+def test_system_log_filter_fails_on_syntax_errors(text, fragment):
+    problems = sc.check_system_log_filter(with_filter(text))
+    assert problems
+    if fragment:
+        assert fragment in problems[0]
+
+
+def test_system_log_filter_must_be_a_string():
+    assert sc.check_system_log_filter(with_filter(["eventType eq x"]))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'eventType eq "user.account.priviledge.revoke"',
+        'eventType eq "user.account.privilege"',
+        'eventType ne "user.session.stat"',
+        'eventType sw "user.account.privileges"',
+        'eventType co "authenticaton"',
+        'eventType ew "tokenn"',
+        'eventType eq "user.account.privilege.*"',
+        'eventType eq "User.Session.Start"',
+        'outcome.result eq "SUCCESS" and eventType eq "system.api_token.creat"',
+    ],
+)
+def test_system_log_filter_fails_on_unknown_event_types(text):
+    problems = sc.check_system_log_filter(with_filter(text))
+    assert problems and "event type" in problems[0]
+
+
+def test_unknown_event_type_message_says_how_to_fix_it():
+    message = sc.check_system_log_filter(with_filter('eventType eq "user.session.starts"'))[0]
+    assert "tests/okta_event_types.txt" in message
+
+
+def test_event_types_can_be_overridden_for_a_new_type():
+    data = with_filter('eventType eq "brand.new.event"')
+    assert sc.check_system_log_filter(data)
+    assert sc.check_system_log_filter(data, event_types={"brand.new.event"}) == []
+
+
+@pytest.mark.parametrize("field", ["debugContext.debugData.url", "debugContext.debugData.requestUri"])
+def test_system_log_filter_fails_on_contains_for_unsupported_fields(field):
+    problems = sc.check_system_log_filter(with_filter(f'eventType eq "user.session.start" and {field} co "/api"'))
+    assert problems and "does not support the co operator" in problems[0]
+    assert sc.check_system_log_filter(with_filter(f'eventType eq "user.session.start" and {field} sw "/api"')) == []
+
+
+def test_files_without_a_system_log_filter_are_skipped():
+    data = copy.deepcopy(VALID)
+    data["detection"] = {"explanation": "Splunk only.", "splunk": "index=main"}
+    assert sc.check_system_log_filter(data) == []
+    assert sc.check_datadog_variant(data) == []
+
+
+def test_filter_comparisons_are_returned():
+    assert sc.parse_filter('eventType sw "a.b" and x.y pr and not (z eq true)') == [
+        ("eventType", "sw", "a.b"),
+        ("x.y", "pr", None),
+        ("z", "eq", "true"),
+    ]
+
+
+DD_OK = "source:okta @evt.name:user.session.start @evt.outcome:SUCCESS"
+FILTER_OK = 'eventType eq "user.session.start" and outcome.result eq "SUCCESS"'
+
+
+@pytest.mark.parametrize(
+    "dd, filter_text",
+    [
+        (DD_OK, FILTER_OK),
+        ("source:okta @evt.name:user.session.start", 'eventType eq "user.session.start"'),
+        ("source:okta @evt.name:user.account.privilege.* @evt.outcome:SUCCESS", 'eventType sw "user.account.privilege" and outcome.result eq "SUCCESS"'),
+        ("source:okta @evt.name:user.authentication* @evt.outcome:SUCCESS", 'eventType co "user.authentication" and outcome.result eq "SUCCESS"'),
+        ('source:okta @transaction.detail.requestApiTokenId:* @evt.outcome:("SUCCESS" OR "ALLOW")', 'transaction.detail.requestApiTokenId pr and (outcome.result eq "SUCCESS" or outcome.result eq "ALLOW")'),
+    ],
+)
+def test_datadog_variant_accepts_the_convention(dd, filter_text):
+    data = with_filter(filter_text, datadog=dd)
+    assert sc.check_datadog_variant(data) == []
+
+
+@pytest.mark.parametrize(
+    "dd, filter_text, fragment",
+    [
+        ("@evt.name:user.session.start @evt.outcome:SUCCESS", FILTER_OK, "source:okta"),
+        ("source:okta @evt.name:user.session.starts @evt.outcome:SUCCESS", FILTER_OK, "does not match any Okta event type"),
+        ("source:okta @evt.name:user.session.end @evt.outcome:SUCCESS", FILTER_OK, "no matching @evt.name"),
+        ("source:okta @evt.outcome:SUCCESS", FILTER_OK, "no matching @evt.name"),
+        ("source:okta @evt.name:user.session.start", FILTER_OK, "no @evt.outcome:SUCCESS"),
+        ("source:okta @evt.name:user.session.start @evt.outcome:FAILURE", FILTER_OK, "no @evt.outcome:SUCCESS"),
+        ("source:okta @evt.name:user.account.priv.* @evt.outcome:SUCCESS", 'eventType sw "user.account.privilege" and outcome.result eq "SUCCESS"', "does not match any Okta event type"),
+        ("   ", FILTER_OK, "non-empty"),
+    ],
+)
+def test_datadog_variant_fails(dd, filter_text, fragment):
+    problems = sc.check_datadog_variant(with_filter(filter_text, datadog=dd))
+    assert any(fragment in problem for problem in problems), problems
+
+
+def test_datadog_variant_at_the_detection_level_is_checked_too():
+    data = copy.deepcopy(VALID)
+    data["detection"]["datadog"] = "source:okta @evt.name:user.session.starts"
+    assert sc.check_datadog_variant(data)
+
+
+def test_datadog_check_leaves_filter_syntax_errors_to_the_filter_check():
+    data = with_filter('eventType eq "user.session.start" and (', datadog=DD_OK)
+    assert sc.check_datadog_variant(data) == []
+    assert sc.check_system_log_filter(data)
+
+
+@pytest.mark.parametrize("variant", [{"splunk": "index=main"}, {"datadog": "source:okta"}])
+def test_variant_without_explanation_fails(variant):
+    data = copy.deepcopy(VALID)
+    data["detection"].update(variant)
+    assert sc.check_variant_explanation(data)
+
+
+@pytest.mark.parametrize("explanation", [None, "", "   ", ["list"]])
+def test_variant_with_empty_explanation_fails(explanation):
+    data = copy.deepcopy(VALID)
+    data["detection"].update({"splunk": "index=main", "explanation": explanation})
+    assert sc.check_variant_explanation(data)
+
+
+def test_nested_datadog_variant_without_explanation_fails():
+    assert sc.check_variant_explanation(with_filter(FILTER_OK, datadog=DD_OK))
+
+
+def test_variant_with_explanation_passes():
+    data = with_filter(FILTER_OK, datadog=DD_OK)
+    data["detection"]["explanation"] = "The Datadog query matches the same event as the System Log filter."
+    assert sc.check_variant_explanation(data) == []
+
+
+def test_filter_only_detection_needs_no_explanation():
+    assert sc.check_variant_explanation(VALID) == []

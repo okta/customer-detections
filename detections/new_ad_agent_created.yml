@@ -10,7 +10,7 @@ author:
   - Datadog
   - Okta
 created_date: '2025-07-01'
-modified_date: '2026-12-17'
+modified_date: '2026-12-18'
 threat:
   Tactic:
     - Credential Access
@@ -24,6 +24,8 @@ prevention:
   - Mandate the use of high-assurance authenticators like FIDO2 WebAuthn or Okta FastPass for all administrative roles.
   - Enforce dedicated admin policies - Assign all administrators to groups. Require users in these groups to sign-in from managed devices and via phishing resistant MFA (Okta FastPass, FIDO2 WebAuthn). Restrict this access to trusted Network Zones and deny access from anonymizing proxies.
 detection:
+  explanation: |
+    The Datadog query matches the same event as the System Log filter.
   okta_systemlog:
     OIE: |
       eventType eq "system.agent.ad.create"
