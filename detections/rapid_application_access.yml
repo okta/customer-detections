@@ -4,10 +4,10 @@ description: |
   Detects a single user accessing more than 10 distinct applications within 1 minute.
   An adversary after gaining initial access may immediately try and open as many applications as possible from the Okta Dashboard before sessions expire.
 references:
-  - null
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm
 author: Okta
 created_date: '2025-02-11'
-modified_date: '2025-02-11'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Discovery

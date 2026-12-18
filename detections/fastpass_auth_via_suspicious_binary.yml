@@ -9,7 +9,7 @@ references:
   - https://www.okta.com/blog/2025/04/stay-secure-with-fastpass-and-trusted-app-filters/
 author: Okta
 created_date: '2025-04-11'
-modified_date: '2024-04-11'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Defense Evasion
