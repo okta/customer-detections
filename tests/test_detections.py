@@ -133,12 +133,9 @@ def test_yamllint_compliance(yaml_file):
 
 
 # -------- SCHEMA AND METADATA CHECKS ---------
-# The checks live in tests/schema_checks.py. Files that already break a check are listed in
-# tests/known_issues.yml so the check can run on every new and changed file now; remove the
-# entry when the file is fixed (the test fails if an entry is no longer needed).
+# The checks live in tests/schema_checks.py and run on every detection and hunt.
 
 REPO_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
-KNOWN_ISSUES = schema_checks.load_known_issues()
 BASE_REF = os.environ.get("DETECTIONS_BASE_REF", "origin/master")
 
 
@@ -157,15 +154,6 @@ CHECK_CASES = [
 def test_schema_and_metadata(check_name, yaml_file):
     data = load_yaml_file(yaml_file)
     problems = schema_checks.FILE_CHECKS[check_name](data, yaml_file)
-    listed = repo_path(yaml_file) in (KNOWN_ISSUES.get(check_name) or [])
-
-    if listed and not problems:
-        pytest.fail(
-            f"{repo_path(yaml_file)} now passes the '{check_name}' check; "
-            f"remove it from tests/known_issues.yml"
-        )
-    if listed:
-        pytest.skip(f"known issue: {'; '.join(problems)}")
     if problems:
         pytest.fail(
             f"{check_name} check failed in {repo_path(yaml_file)}:\n  - " + "\n  - ".join(problems)
@@ -185,18 +173,6 @@ def test_optional_metadata_warns(check_name, yaml_file):
     data = load_yaml_file(yaml_file)
     for problem in schema_checks.WARNING_CHECKS[check_name](data, yaml_file):
         warnings.warn(f"{repo_path(yaml_file)}: {problem}", UserWarning, stacklevel=1)
-
-
-def test_known_issues_point_to_existing_files():
-    existing = {repo_path(f) for f in list_yaml_files()}
-    checks = set(schema_checks.FILE_CHECKS)  # warnings are not listed here
-    for check_name, files in KNOWN_ISSUES.items():
-        assert check_name in checks, f"tests/known_issues.yml has an unknown check '{check_name}'"
-        for listed in files or []:
-            assert listed in existing, (
-                f"tests/known_issues.yml lists {listed} under '{check_name}' but the file does not exist"
-            )
-
 
 # -------- COMPARISON WITH THE BASE BRANCH ---------
 

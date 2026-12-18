@@ -4,10 +4,10 @@ description: |
   Detects when an authentication is blocked via the Okta Authentication Policy.
   An adversary with access to a compromised user may attempt to authenticate to applications but get denied due to restrictions in the authentication policy.
 references:
-  - null
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm
 author: Okta
 created_date: '2025-03-11'
-modified_date: '2025-03-11'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Initial Access

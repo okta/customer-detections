@@ -5,10 +5,10 @@ description: |
   An adversary may register the same SMS phone number as MFA to multiple accounts they have compromised in order to maintain persistence.
   This detections requires the Okta org to allow SMS as an MFA factor.
 references:
-  - Threat Research
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/authenticators/configure-phone.htm
 author: Okta
 created_date: '2025-01-15'
-modified_date: '2025-01-15'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Credential Access

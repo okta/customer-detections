@@ -8,7 +8,7 @@ references:
   - https://sec.okta.com/protectingadminsessions
 author: Okta
 created_date: '2024-03-21'
-modified_date: '2024-03-21'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Credential Access
@@ -25,4 +25,4 @@ detection:
     OIE: |
       eventType eq "security.session.detect_client_roaming"
 false_positives:
-  - If connected to a VPN and have a Proxy agent installed on the machine (Netspoke, Zscaler), initially ASN assigned by VPN provider, and the proxy agent also tries to assign an ASN.
+  - If connected to a VPN and have a Proxy agent installed on the machine (Netskope, Zscaler), initially ASN assigned by VPN provider, and the proxy agent also tries to assign an ASN.

@@ -15,7 +15,6 @@ import yaml
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, ".."))
 MITRE_FILE = os.path.join(TESTS_DIR, "mitre_attack.yml")
-KNOWN_ISSUES_FILE = os.path.join(TESTS_DIR, "known_issues.yml")
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -26,11 +25,6 @@ FILE_NAME_RE = re.compile(r"^[a-z0-9_]+\.yml$")
 def load_mitre():
     with open(MITRE_FILE, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
-
-
-def load_known_issues():
-    with open(KNOWN_ISSUES_FILE, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
 
 
 # -------- id ---------
@@ -222,8 +216,7 @@ def check_author(data, path=None):
     return [f"author must be 'Okta' (or a list that includes 'Okta' for a collaboration), got {author!r}"]
 
 
-# Per-file checks, run on every detection and hunt. The key is the name used in
-# tests/known_issues.yml.
+# Per-file checks, run on every detection and hunt.
 FILE_CHECKS = {
     "id_format": check_id_format,
     "dates": check_dates,

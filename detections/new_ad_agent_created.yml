@@ -7,10 +7,10 @@ description: |
 references:
   - https://www.okta.com/integrations/active-directory/
 author:
-  - Okta
   - Datadog
-created_date: "2025-07-01"
-modified_date: "2025-07-01"
+  - Okta
+created_date: '2025-07-01'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Credential Access

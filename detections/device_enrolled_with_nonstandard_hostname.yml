@@ -4,10 +4,10 @@ description: |
   Detects when a new device is enrolled by a user that doesn't follow standard hostname nomenclature used in the organization.
   An adversary with access to a compromised account may enroll their own device to leverage as MFA. This device does not often follow standard hostname nomenclature used in the organization.
 references:
-  - null
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/devices/device-registration.htm
 author: Okta
 created_date: '2025-02-11'
-modified_date: '2025-02-11'
+modified_date: '2026-12-17'
 threat:
   Tactic:
     - Credential Access
