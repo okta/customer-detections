@@ -102,8 +102,11 @@ PUBLIC_OKTA_HOSTS = {
     "www", "help", "sec", "developer", "support", "trust", "ok12static", "login", "status", "community",
     "devforum", "saml-doc", "oauth", "workflows", "integrate", "partners", "auth0", "events",
 }
-# A host label that contains one of these, or is exactly one of the placeholder names, is a documentation placeholder.
-PLACEHOLDER_CONTAINS = ("your", "example")
+# A host label is a documentation placeholder when it is one of these names, or starts with "your" or "example"
+# followed by a placeholder word (yourOktaDomain, your-org, example-tenant). A real name such as "yourbank" is not.
+PLACEHOLDER_PREFIX_RE = re.compile(
+    r"^(?:your|example)(?:$|[-_]|okta|org|organization|domain|tenant|company|subdomain|customer|name)"
+)
 PLACEHOLDER_NAMES = {
     "subdomain", "tenant", "tenantname", "domain", "company", "mycompany", "customer", "org", "orgname", "myorg",
     "acme", "yourorg",
@@ -115,7 +118,7 @@ def _ignore_tenant(match, path):
     return (
         label in PUBLIC_OKTA_HOSTS
         or label in PLACEHOLDER_NAMES
-        or any(word in label for word in PLACEHOLDER_CONTAINS)
+        or PLACEHOLDER_PREFIX_RE.match(label) is not None
     )
 
 
@@ -135,7 +138,7 @@ def _rule(name, pattern, severity, message, ignore=None, only_paths=(), flags=0)
 
 RULES = (
     # ---- internal references (errors)
-    _rule("ticket-key", r"\b(?:DETOPS|CDD|CDP|INCIDENT|INC|PSREV|PSIRT|PSEC|OKTA|SEC|OPS|DCO)-\d{2,}\b", ERROR,
+    _rule("ticket-key", r"\b(?:(?i:DETOPS|CDD|CDP|INCIDENT|PSREV|PSIRT|PSEC)|INC|OKTA|SEC|OPS|DCO)-\d{2,}\b", ERROR,
           "internal ticket key"),
     _rule("internal-host", r"\b(?:oktainc|oktawiki|atlassian\.net|atko-[a-z0-9-]+|atko\.(?:com|email))\b", ERROR,
           "internal host or org name", flags=re.IGNORECASE),
@@ -148,7 +151,7 @@ RULES = (
     _rule("okta-object-id", r"\b(?:00[a-z]|0o[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{17}\b", ERROR,
           "possible Okta object id (user, group or app)"),
     _rule("internal-tenant", r"(?:\bokta-on-okta\b|\bokta\.op\b|\bOoO\b)", ERROR, "internal tenant naming"),
-    _rule("tenant-url", r"https?://([A-Za-z0-9-]+)\.(?:okta|oktapreview|okta-emea|okta-gov)\.com", ERROR,
+    _rule("tenant-url", r"(?<![A-Za-z0-9.-])(?:https?://)?([A-Za-z0-9-]+)\.(?:okta|oktapreview|okta-emea|okta-gov)\.com\b", ERROR,
           "Okta tenant URL (use a placeholder such as {yourOktaDomain})", ignore=_ignore_tenant),
     # ---- secrets (errors)
     _rule("secret-aws-key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", ERROR, "AWS access key id"),

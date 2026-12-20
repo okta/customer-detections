@@ -12,6 +12,14 @@ import internal_info_checks as ic
 
 ALLOWLIST = ic.load_allowlist()
 FILES = ic.repo_files()
+_SCANS = {}
+
+
+def scan_once(path):
+    """Scan each file once; the repo scan and the stale-entry test share the result."""
+    if path not in _SCANS:
+        _SCANS[path] = ic.scan_file(path)
+    return _SCANS[path]
 
 
 def findings_for(text, path="detections/example.yml"):
@@ -27,7 +35,7 @@ def rules_for(text, path="detections/example.yml"):
 @pytest.mark.parametrize("path", FILES)
 def test_no_internal_information(path):
     """An error finding that the allowlist does not cover fails the file; a warning is only reported."""
-    findings = ic.scan_file(path)
+    findings = scan_once(path)
     reported, _ = ic.apply_allowlist(findings, ALLOWLIST)
     for finding in reported:
         if finding.severity == ic.WARN:
@@ -48,7 +56,7 @@ def test_allowlist_has_no_stale_entries():
     """An entry that matches nothing is a leftover that could hide a future leak; remove it."""
     used = set()
     for path in FILES:
-        _, used_here = ic.apply_allowlist(ic.scan_file(path), ALLOWLIST)
+        _, used_here = ic.apply_allowlist(scan_once(path), ALLOWLIST)
         used |= used_here
     stale = [ALLOWLIST[i] for i in range(len(ALLOWLIST)) if i not in used]
     assert not stale, f"allowlist entries that match nothing: {stale}"
@@ -106,6 +114,22 @@ def test_every_error_rule_has_a_bad_example():
 )
 def test_clean_text_is_not_flagged(text):
     assert [f for f in findings_for(text) if f.severity == ic.ERROR] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "host northwind-admin.okta.com in a query\n",
+        "https://" + "yourbank" + ".okta.com/admin\n",
+        "see " + "examplebank" + ".oktapreview.com\n",
+    ],
+)
+def test_tenant_hosts_are_flagged_with_or_without_a_scheme(text):
+    assert "tenant-url" in rules_for(text)
+
+
+def test_lowercase_ticket_keys_are_flagged():
+    assert "ticket-key" in rules_for("see " + "det" + "ops-12345\n")
 
 
 def test_personal_email_pattern():
