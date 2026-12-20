@@ -1,0 +1,21 @@
+# Matches that are safe to publish, for tests/internal_info_checks.py.
+#
+# Each entry names the rule that reported it, the exact text to allow (case-insensitive), the files it
+# applies to (optional glob list; omit it to allow the text in every file) and a reason a reviewer can check.
+# An entry that no longer matches anything fails the test, so remove entries when the text is removed.
+#
+# Not needed here: individual first.last@okta.com addresses (for example author attributions) pass on their own.
+# Warnings (CDN links, tooling names, undefanged hosts) do not fail CI and need no entry.
+allow:
+  - rule: internal-email
+    match: system@okta.com
+    reason: Okta's built-in system actor, excluded from the query so system generated events do not match. It is a public product value, not a person or mailbox.
+    paths:
+      - detections/successful_authentication_via_new_device_and_proxy.yml
+
+  - rule: okta-object-id
+    match: 00gplx9mn6wjYZoOz1d7
+    reason: Group id saved inside the exported sample flows. The readme tells customers to create their own group and replace it on import. A group id is not a credential.
+    paths:
+      - workflows/deactivate_ssr_users/ssr.folder
+      - workflows/null_tunnel_proxy/eventHookMfaAuthTunnelsOperatorNull.flow

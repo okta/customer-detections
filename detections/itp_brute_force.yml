@@ -8,7 +8,7 @@ references:
   - https://www.okta.com/blog/2022/09/mfa-fatigue-growing-security-concern/
 author: Okta
 created_date: '2025-05-21'
-modified_date: '2026-12-17'
+modified_date: '2026-12-20'
 threat:
   Tactic:
     - Credential Access
@@ -16,7 +16,7 @@ threat:
     - T1621: Multi-Factor Authentication Request Generation
 prevention:
   - Consider migrating to a higher assurance factor like Okta FastPass, WebAuthn, or enabling the Okta Verify Number Challenge to reduce efficacy of MFA fatigue attacks.
-  - An ITP Action can be configured to notify SecOps team members in Slack or other notification system instead of a SIEM based detection.
+  - An ITP Action can be configured to notify your internal security team in Slack or another notification system instead of a SIEM based detection.
 detection:
   okta_systemlog:
     OIE: |

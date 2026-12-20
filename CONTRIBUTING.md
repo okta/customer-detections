@@ -9,6 +9,7 @@ Reading and following these guidelines will help us make the contribution proces
     * [Making Changes](#making-changes)
     * [Opening Issues](#opening-issues)
     * [Submitting Pull Requests](#submitting-pull-requests)
+    * [Checks that run on every pull request](#checks-that-run-on-every-pull-request)
 * [Getting in Touch](#getting-in-touch)
     * [Have a question or problem?](#have-a-question-or-problem)
     * [Vulnerability Reporting](#vulnerability-reporting)
@@ -39,6 +40,16 @@ In general, we follow the "fork-and-pull" Git workflow.
 * Open a Pull Request in the repository (not your own fork) and follow the PR template so that we can efficiently review the changes.
 
 NOTE: Be sure to merge the latest from "upstream" before making a pull request.
+
+### Checks that run on every pull request
+CI runs `yamllint` and `pytest`. One of the checks scans every file in the repo (detections, hunts, Sigma rules, osquery checks, workflows and docs) for information that must not be published: internal ticket keys, internal hosts and org names, Slack references, internal email addresses, tenant URLs and object ids, IP addresses in queries, and secrets such as cloud keys, tokens and private keys.
+
+* Individual `first.last@okta.com` addresses (for example an author attribution) are fine. Other `@okta.com` addresses, such as service accounts and aliases, fail the check.
+* Links to CDN or cloud storage hosts, undefanged abuse hosts (write `webhook[.]site`) and internal tool names only produce a warning.
+* If a match is safe to publish, add an entry with a reason to `tests/internal_info_allowlist.yml`. Reviewers read the reason, and an entry that no longer matches anything fails the test.
+* The scan cannot read pull request descriptions or commit messages, so keep internal ticket links and names out of those too.
+
+Run it locally with `pytest tests/test_internal_info_checks.py`.
 
 ## Getting in touch
 
