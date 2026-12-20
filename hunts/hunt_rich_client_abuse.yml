@@ -11,7 +11,7 @@ author:
   - Datadog
   - Okta
 created_date: '2025-07-01'
-modified_date: '2026-12-17'
+modified_date: '2026-12-18'
 threat:
   Tactic:
     - Credential Access
@@ -23,6 +23,8 @@ prevention:
   - Immediately rotate credentials for affected users which are observed within credential dumps.
   - Enforce strong, phishing-resistant authenticators like Okta FastPass or FIDO2 WebAuthn for all users within your environment.
 detection:
+  explanation: |
+    The Datadog query matches the same event as the System Log filter.
   okta_systemlog:
     OIE: |
       eventType eq "user.authentication.auth_via_richclient"

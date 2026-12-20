@@ -6,6 +6,7 @@ tests/test_schema_checks.py can prove that each one fails on a deliberately brok
 """
 
 import datetime
+import functools
 import os
 import re
 import subprocess
@@ -15,6 +16,7 @@ import yaml
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, ".."))
 MITRE_FILE = os.path.join(TESTS_DIR, "mitre_attack.yml")
+EVENT_TYPES_FILE = os.path.join(TESTS_DIR, "okta_event_types.txt")
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -25,6 +27,14 @@ FILE_NAME_RE = re.compile(r"^[a-z0-9_]+\.yml$")
 def load_mitre():
     with open(MITRE_FILE, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+@functools.lru_cache(maxsize=1)
+def load_event_types():
+    """The Okta event types from tests/okta_event_types.txt, as a frozenset."""
+    with open(EVENT_TYPES_FILE, "r", encoding="utf-8") as f:
+        lines = (line.strip() for line in f)
+        return frozenset(line for line in lines if line and not line.startswith("#"))
 
 
 # -------- id ---------
@@ -216,6 +226,289 @@ def check_author(data, path=None):
     return [f"author must be 'Okta' (or a list that includes 'Okta' for a collaboration), got {author!r}"]
 
 
+
+# -------- System Log filter, Datadog variant, explanation ---------
+
+FILTER_OPERATORS = {"eq", "ne", "sw", "ew", "co", "gt", "ge", "lt", "le"}
+FILTER_LOGIC = {"and", "or", "not"}
+# Only numbers, true, false and null may be written without quotes.
+BARE_VALUE_RE = re.compile(r"^(?:-?\d+(?:\.\d+)?|true|false|null)$", re.IGNORECASE)
+# The System Log API rejects the contains operator on these fields.
+NO_CONTAINS_FIELDS = {"debugContext.debugData.url", "debugContext.debugData.requestUri"}
+
+_TOKEN_RE = re.compile(r'''\s*(?:(?P<string>"(?:[^"\\]|\\.)*")|(?P<paren>[()])|(?P<word>[A-Za-z0-9_.\-@]+))''')
+
+
+class FilterError(Exception):
+    pass
+
+
+def _tokenize(text):
+    """Split a filter into (kind, value) tokens. Raises FilterError on a stray character."""
+    tokens = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        if text[pos:].strip() == "":
+            break
+        match = _TOKEN_RE.match(text, pos)
+        if not match:
+            bad = text[pos:].lstrip()[0]
+            if bad == "#":
+                raise FilterError(
+                    "inline # found; a # starts a comment in YAML and is not valid in a System Log filter "
+                    "(a # is only fine inside a quoted value)"
+                )
+            if bad == '"':
+                raise FilterError("unterminated quote")
+            if bad in ",[]":
+                raise FilterError(
+                    f"unexpected character {bad!r}; the filter language has no lists (no in [..]), "
+                    "repeat the condition joined with or"
+                )
+            raise FilterError(f"unexpected character {bad!r}")
+        kind = match.lastgroup
+        tokens.append((kind, match.group(kind)))
+        pos = match.end()
+    return tokens
+
+
+class _FilterParser:
+    """Recursive descent parser for the System Log filter language.
+
+    expression := term (or term)*; term := factor (and factor)*; factor := not factor | ( expression ) | comparison
+    comparison := attribute operator value | attribute pr
+    """
+
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+        self.comparisons = []
+
+    def peek(self):
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else (None, None)
+
+    def take(self):
+        token = self.peek()
+        self.pos += 1
+        return token
+
+    def is_word(self, token, values):
+        return token[0] == "word" and token[1].lower() in values
+
+    def parse(self):
+        if not self.tokens:
+            raise FilterError("the filter is empty")
+        self.expression()
+        kind, value = self.peek()
+        if kind is not None:
+            if value == ")":
+                raise FilterError("unbalanced parentheses: extra )")
+            raise FilterError(f"unexpected {value!r}; expected and, or or the end of the filter")
+        return self.comparisons
+
+    def expression(self):
+        self.term()
+        while self.is_word(self.peek(), {"or"}):
+            self.take()
+            self.term()
+
+    def term(self):
+        self.factor()
+        while self.is_word(self.peek(), {"and"}):
+            self.take()
+            self.factor()
+
+    def factor(self):
+        kind, value = self.peek()
+        if kind is None:
+            raise FilterError("the filter ends where a condition is expected")
+        if self.is_word((kind, value), {"not"}):
+            self.take()
+            return self.factor()
+        if value == "(" and kind == "paren":
+            self.take()
+            self.expression()
+            if self.peek() != ("paren", ")"):
+                raise FilterError("unbalanced parentheses: missing )")
+            self.take()
+            return None
+        self.comparison()
+
+    def comparison(self):
+        kind, attribute = self.take()
+        if kind != "word" or attribute.lower() in FILTER_LOGIC | FILTER_OPERATORS | {"pr"}:
+            raise FilterError(f"expected a field name, found {attribute!r}")
+        kind, operator = self.take()
+        if kind is None:
+            raise FilterError(f"{attribute} has no operator")
+        operator = operator.lower() if kind == "word" else operator
+        if kind == "word" and operator == "pr":
+            self.comparisons.append((attribute, "pr", None))
+            return
+        if kind != "word" or operator not in FILTER_OPERATORS:
+            raise FilterError(
+                f"{operator!r} after {attribute} is not an operator "
+                f"(use one of {', '.join(sorted(FILTER_OPERATORS))}, pr)"
+            )
+        kind, value = self.take()
+        if kind is None:
+            raise FilterError(f"{attribute} {operator} has no value")
+        if kind == "paren" or (kind == "word" and value.lower() in FILTER_LOGIC):
+            raise FilterError(f"{attribute} {operator} has no value (found {value!r})")
+        if kind == "string":
+            value = value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        elif not BARE_VALUE_RE.match(value):
+            raise FilterError(f"the value {value!r} for {attribute} {operator} must be in double quotes")
+        self.comparisons.append((attribute, operator, value))
+
+
+def parse_filter(text):
+    """Return the (field, operator, value) comparisons in a System Log filter. Raises FilterError."""
+    return _FilterParser(_tokenize(text)).parse()
+
+
+def _event_type_problem(operator, value, known):
+    if operator in ("eq", "ne"):
+        if value not in known:
+            return f"{value!r} is not an Okta event type"
+    elif operator == "sw":
+        if not any(name.startswith(value) for name in known):
+            return f"no Okta event type starts with {value!r}"
+    elif operator == "ew":
+        if not any(name.endswith(value) for name in known):
+            return f"no Okta event type ends with {value!r}"
+    elif operator == "co":
+        if not any(value in name for name in known):
+            return f"no Okta event type contains {value!r}"
+    return None
+
+
+def _oie_filter(data):
+    """The OIE filter text, or None when the file has none."""
+    systemlog = (data.get("detection") or {}).get("okta_systemlog")
+    if not isinstance(systemlog, dict) or "OIE" not in systemlog:
+        return None
+    return systemlog["OIE"]
+
+
+def check_system_log_filter(data, path=None, event_types=None):
+    text = _oie_filter(data)
+    if text is None:
+        return []
+    if not isinstance(text, str) or not text.strip():
+        return ["detection.okta_systemlog.OIE must be a non-empty System Log filter string"]
+    try:
+        comparisons = parse_filter(text)
+    except FilterError as error:
+        return [f"detection.okta_systemlog.OIE is not a valid System Log filter: {error}"]
+    known = event_types if event_types is not None else load_event_types()
+    problems = []
+    for field, operator, value in comparisons:
+        if field == "eventType" and value is not None:
+            problem = _event_type_problem(operator, value, known)
+            if problem:
+                problems.append(
+                    f"eventType {operator} {value!r}: {problem}. Check the name in the Okta event types catalog "
+                    "(https://developer.okta.com/docs/reference/api/event-types/); if it is new, add it to "
+                    "tests/okta_event_types.txt"
+                )
+        if operator == "co" and field in NO_CONTAINS_FIELDS:
+            problems.append(f"{field} does not support the co operator in the System Log API; use eq, sw or ew")
+    return problems
+
+
+def _datadog_query(data):
+    detection = data.get("detection") or {}
+    systemlog = detection.get("okta_systemlog")
+    if isinstance(systemlog, dict) and "datadog" in systemlog:
+        return systemlog["datadog"]
+    return detection.get("datadog")
+
+
+def _name_pattern(name):
+    return re.compile("^" + ".*".join(re.escape(part) for part in name.split("*")) + "$")
+
+
+def _datadog_values(text, attribute):
+    """(value, excluded) pairs for @attribute in a Datadog query.
+
+    Handles a single value, a quoted value and a parenthesized group such as @evt.name:(a OR b).
+    A term with a leading - is an exclusion.
+    """
+    values = []
+    for match in re.finditer(r"(?P<neg>-?)@" + re.escape(attribute) + r":(?P<value>\([^)]*\)|[^\s()]+)", text):
+        raw = match.group("value")
+        if raw.startswith("("):
+            parts = [part for part in re.split(r"\s+", raw.strip("()")) if part.upper() not in ("OR", "AND", "")]
+        else:
+            parts = [raw]
+        for part in parts:
+            values.append((part.strip('"'), bool(match.group("neg"))))
+    return values
+
+
+def check_datadog_variant(data, path=None, event_types=None):
+    """The Datadog query follows the convention and matches the System Log filter."""
+    text = _datadog_query(data)
+    if text is None:
+        return []
+    if not isinstance(text, str) or not text.strip():
+        return ["the Datadog query must be a non-empty string"]
+    known = event_types if event_types is not None else load_event_types()
+    problems = []
+    if not re.search(r"(?<![^\s(])source:okta(?![^\s)])", text):
+        problems.append("the Datadog query must include source:okta")
+    names = _datadog_values(text, "evt.name")
+    for name, _excluded in names:
+        pattern = _name_pattern(name)
+        if not any(pattern.match(known_name) for known_name in known):
+            problems.append(f"@evt.name:{name} does not match any Okta event type")
+    included = [name for name, excluded in names if not excluded]
+
+    filter_text = _oie_filter(data)
+    comparisons = []
+    if isinstance(filter_text, str):
+        try:
+            comparisons = parse_filter(filter_text)
+        except FilterError:
+            comparisons = []  # reported by the System Log filter check
+    outcomes = {value.upper() for value, excluded in _datadog_values(text, "evt.outcome") if not excluded}
+    for field, operator, value in comparisons:
+        if field == "eventType" and operator in ("eq", "sw", "co") and value is not None:
+            if operator == "eq":
+                covered = any(_name_pattern(name).match(value) for name in included)
+            elif operator == "sw":
+                covered = any(name.startswith(value) for name in included)
+            else:
+                covered = any(value in name for name in included)
+            if not covered:
+                problems.append(
+                    f"the System Log filter has eventType {operator} {value!r} but the Datadog query has no matching @evt.name"
+                )
+        if field == "outcome.result" and operator == "eq" and value is not None:
+            if value.upper() not in outcomes:
+                problems.append(
+                    f"the System Log filter has outcome.result eq {value!r} but the Datadog query has no @evt.outcome:{value}"
+                )
+    return problems
+
+
+def check_variant_explanation(data, path=None):
+    """A splunk or datadog variant needs an explanation of how it relates to the System Log filter."""
+    detection = data.get("detection") or {}
+    has_variant = (
+        "splunk" in detection
+        or "datadog" in detection
+        or (isinstance(detection.get("okta_systemlog"), dict) and "datadog" in detection["okta_systemlog"])
+    )
+    if not has_variant:
+        return []
+    explanation = detection.get("explanation")
+    if not isinstance(explanation, str) or not explanation.strip():
+        return ["detection.explanation is required when a splunk or datadog variant is given"]
+    return []
+
 # Per-file checks, run on every detection and hunt.
 FILE_CHECKS = {
     "id_format": check_id_format,
@@ -225,6 +518,9 @@ FILE_CHECKS = {
     "references": check_references,
     "file_name": check_file_name,
     "author": check_author,
+    "system_log_filter": check_system_log_filter,
+    "datadog_variant": check_datadog_variant,
+    "variant_explanation": check_variant_explanation,
 }
 
 

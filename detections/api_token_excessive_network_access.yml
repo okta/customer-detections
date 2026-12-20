@@ -12,7 +12,7 @@ references:
 author:
   - Okta
 created_date: '2025-06-01'
-modified_date: '2025-06-01'
+modified_date: '2026-12-18'
 threat:
   Tactic:
     - Defense Evasion
@@ -28,6 +28,6 @@ prevention:
 detection:
   okta_systemlog:
     OIE: |
-      eventType in ["system.api_token.create", "system.api_token.update"] AND debugContext.debugData.networkConnection eq "ANYWHERE"
+      (eventType eq "system.api_token.create" or eventType eq "system.api_token.update") and debugContext.debugData.networkConnection eq "ANYWHERE"
 false_positives:
   - Legitimate administrative misconfiguration where an administrator did not realize the security implications of setting the network restriction to "ANYWHERE."
