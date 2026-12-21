@@ -10,6 +10,7 @@ Only PyYAML is needed; the checks follow the Sigma specification but do not repl
 """
 
 import datetime
+import functools
 import os
 import re
 
@@ -31,7 +32,9 @@ REQUIRE_TWIN_FOR_NEW_FILES = False
 UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 FILE_NAME_RE = re.compile(r"^[a-z0-9_]{10,70}\.yml$")
 TAG_RE = re.compile(r"^[a-z0-9_.-]+$")
-ATTACK_TAG_RE = re.compile(r"^attack\.([a-z-]+|t\d{4}(\.\d{3})?)$")
+# ATT&CK tactics use underscores (attack.initial_access); techniques, groups, software and mitigations use ids
+ATTACK_TAG_RE = re.compile(r"^attack\.([a-z_]+|t\d{4}(\.\d{3})?|[gsm]\d{4})$")
+NAME_RE = re.compile(r"^[a-z0-9_]+$")
 TIMESPAN_RE = re.compile(r"^\d+[smhdwMy]$")
 
 LEVELS = {"informational", "low", "medium", "high", "critical"}
@@ -41,10 +44,12 @@ CORRELATION_TYPES = {
     "value_sum", "value_avg", "value_percentile", "value_median",
 }
 CONDITION_OPERATORS = {"gt", "gte", "lt", "lte", "eq"}
-CONDITION_KEYWORDS = {"and", "or", "not", "of", "them", "all", "1"}
+CONDITION_KEYWORDS = {"and", "or", "not", "of", "them", "all"}
 
 # Sigma field modifier to System Log filter operator
 MODIFIER_TO_OPERATOR = {"": "eq", "startswith": "sw", "endswith": "ew", "contains": "co"}
+# Modifiers that change how several values combine or how case is handled, not what is matched
+NEUTRAL_MODIFIERS = {"all", "cased"}
 
 
 class SigmaFileError(Exception):
@@ -53,8 +58,9 @@ class SigmaFileError(Exception):
 
 # -------- loading ---------
 
+@functools.lru_cache(maxsize=None)
 def load_documents(path):
-    """The YAML documents of a Sigma file, as a list of dicts."""
+    """The YAML documents of a Sigma file, as a list of dicts. Cached, so treat the result as read only."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             documents = [d for d in yaml.safe_load_all(f) if d is not None]
@@ -141,6 +147,18 @@ def check_ids(documents, path=None):
             problems.append(f"{label} repeats the id of document {seen[value] + 1}")
         else:
             seen[value] = index
+    names = {}
+    for index, document in enumerate(documents):
+        name = document.get("name")
+        if name is None:
+            continue
+        label = _label(index, document)
+        if not isinstance(name, str) or not NAME_RE.match(name):
+            problems.append(f"{label} name {name!r} must be lowercase letters, digits and underscores")
+        elif name in names:
+            problems.append(f"{label} repeats the name of document {names[name] + 1}")
+        else:
+            names[name] = index
     return problems
 
 
@@ -183,8 +201,10 @@ def check_dates(documents, path=None):
                 parsed[field] = value
         if len(parsed) == 2 and parsed["modified"] < parsed["date"]:
             problems.append(f"{label} modified {parsed['modified']} is before date {parsed['date']}")
-        if parsed.get("date") and parsed["date"] > datetime.date.today():
-            problems.append(f"{label} date {parsed['date']} is in the future")
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        for field, value in parsed.items():
+            if value > today + datetime.timedelta(days=1):  # a day of slack for contributors ahead of UTC
+                problems.append(f"{label} {field} {value} is in the future")
     return problems
 
 
@@ -228,7 +248,8 @@ def _search_identifiers(detection):
 
 
 def _condition_words(condition):
-    return set(re.findall(r"[A-Za-z_][\w*]*|\d+", condition)) - CONDITION_KEYWORDS
+    words = set(re.findall(r"[A-Za-z_][\w*]*|\d+", condition)) - CONDITION_KEYWORDS
+    return {word for word in words if not word.isdigit()}  # 1 of, 2 of and so on
 
 
 def check_detection(documents, path=None):
@@ -244,9 +265,13 @@ def check_detection(documents, path=None):
         identifiers = _search_identifiers(detection)
         if not identifiers:
             problems.append(f"{label} detection defines no search identifier")
-        for name in identifiers:
+        for name in sorted(identifiers):
             if detection[name] in (None, "", [], {}):
                 problems.append(f"{label} search identifier {name} is empty")
+            elif any(not isinstance(item, dict) for item in (detection[name] if isinstance(detection[name], list) else [detection[name]])):
+                problems.append(
+                    f"{label} search identifier {name} must match on fields; keyword lists cannot be written as a System Log filter"
+                )
         conditions = detection.get("condition")
         if isinstance(conditions, str):
             conditions = [conditions]
@@ -254,6 +279,11 @@ def check_detection(documents, path=None):
             problems.append(f"{label} detection.condition must be a non-empty string or list of strings")
             continue
         for condition in conditions:
+            if "|" in condition:
+                problems.append(
+                    f"{label} condition {condition!r} uses a pipe aggregation; use a correlation document instead"
+                )
+                continue
             for word in sorted(_condition_words(condition)):
                 if "*" in word:
                     pattern = re.compile("^" + ".*".join(re.escape(p) for p in word.split("*")) + "$")
@@ -282,10 +312,12 @@ def sigma_event_types(documents):
             continue
         for name in _search_identifiers(detection):
             for field, values in _selection_items(detection[name]):
-                base, _, modifier = field.partition("|")
+                base, *modifiers = field.split("|")
                 if base != "eventType":
                     continue
-                operator = MODIFIER_TO_OPERATOR.get(modifier, modifier or "eq")
+                modifiers = [m for m in modifiers if m not in NEUTRAL_MODIFIERS]
+                modifier = modifiers[0] if modifiers else ""
+                operator = MODIFIER_TO_OPERATOR.get(modifier, f"|{modifier}") if len(modifiers) <= 1 else f"|{'|'.join(modifiers)}"
                 found.update((operator, str(value)) for value in values if value is not None)
     return found
 
@@ -295,12 +327,14 @@ def check_event_types(documents, path=None, event_types=None):
     known = event_types if event_types is not None else schema_checks.load_event_types()
     problems = []
     for operator, value in sorted(sigma_event_types(documents)):
+        if operator.startswith("|"):
+            problems.append(f"eventType{operator} is not supported; use eventType, |startswith, |endswith or |contains")
+            continue
         problem = schema_checks._event_type_problem(operator, value, known)
         if problem:
             problems.append(f"eventType {operator} {value!r}: {problem}")
     for index, document in enumerate(documents):
-        detection = document.get("detection") if kind(document) == "rule" else None
-        if isinstance(detection, dict) and "eventType" not in str(detection):
+        if kind(document) == "rule" and not sigma_event_types([document]):
             problems.append(f"{_label(index, document)} does not match on eventType")
     return problems
 
@@ -356,17 +390,24 @@ def check_correlation(documents, path=None, known_references=None):
                     problems.append(f"{label} correlation.condition value must be a whole number")
                 if correlation_type != "event_count" and not condition.get("field"):
                     problems.append(f"{label} correlation.condition.field is required for {correlation_type}")
+                if correlation_type == "value_percentile":
+                    percentile = condition.get("percentile")
+                    if not isinstance(percentile, int) or isinstance(percentile, bool) or not 0 <= percentile <= 100:
+                        problems.append(f"{label} correlation.condition.percentile must be a whole number from 0 to 100")
+        elif correlation_type in ("temporal", "temporal_ordered") and "condition" in correlation:
+            condition = correlation["condition"]
+            if not isinstance(condition, dict) or len(set(condition) & CONDITION_OPERATORS) != 1:
+                problems.append(f"{label} correlation.condition, when given, needs exactly one of {sorted(CONDITION_OPERATORS)}")
     return problems
 
 
 def check_correlation_group_by(documents, path=None):
-    """Counting without group-by counts across every actor; Sigma allows it, so this is only a warning."""
+    """Correlating without group-by correlates across every actor; Sigma allows it, so this is only a warning."""
     problems = []
     for index, document in enumerate(documents):
         correlation = document.get("correlation") if kind(document) == "correlation" else None
-        if isinstance(correlation, dict) and correlation.get("type") in ("event_count", "value_count") \
-                and "group-by" not in correlation:
-            problems.append(f"{_label(index, document)} counts without group-by")
+        if isinstance(correlation, dict) and "group-by" not in correlation:
+            problems.append(f"{_label(index, document)} correlates without group-by (it applies across all actors)")
     return problems
 
 
@@ -404,7 +445,11 @@ def system_log_event_types(data):
 
 
 def check_pair(documents, data, sigma_path=None, system_log_path=None):
-    """Errors where the Sigma twin and the System Log file disagree on id or event types."""
+    """Errors where the Sigma twin and the System Log file disagree on id or event types.
+
+    Event types are compared as the set of every eventType match in the rules, so a negated eventType (a filter
+    identifier used with "not", or ne in the filter) is not told apart from a positive one.
+    """
     problems = []
     first = documents[0]
     sigma_id = first.get("id")

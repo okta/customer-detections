@@ -81,16 +81,20 @@ def test_sigma_yamllint(path):
     )
 
 
-def test_sigma_ids_are_unique_across_files():
+@pytest.mark.parametrize("field", ["id", "name"])
+def test_sigma_ids_and_names_are_unique_across_files(field):
+    """A correlation refers to a rule by its name or id, so neither may repeat."""
     seen = {}
     duplicates = []
     for path in SIGMA_FILES:
         for document in sc.load_documents(absolute(path)):
-            value = document.get("id")
+            value = document.get(field)
+            if value is None:
+                continue
             if value in seen and seen[value] != path:
                 duplicates.append(f"{value} in {seen[value]} and {path}")
             seen.setdefault(value, path)
-    assert not duplicates, "Sigma ids must be unique across files:\n  - " + "\n  - ".join(duplicates)
+    assert not duplicates, f"Sigma {field}s must be unique across files:\n  - " + "\n  - ".join(duplicates)
 
 
 def test_sigma_files_are_only_in_the_twin_folders():
@@ -480,3 +484,113 @@ def test_load_documents_reads_every_document(tmp_path):
 
 def test_unknown_document_is_reported():
     assert sc.check_required_fields([{"title": "x", "id": "y"}])
+
+
+# -------- Sigma specification edge cases ---------
+
+@pytest.mark.parametrize(
+    "tag",
+    ["attack.initial_access", "attack.privilege_escalation", "attack.defense_evasion", "attack.t1531.001",
+     "attack.g0007", "attack.s0154", "attack.m1032"],
+)
+def test_attack_tags_in_sigma_form_are_accepted(tag):
+    assert sc.check_tags(changed(tags=[tag])) == []
+
+
+@pytest.mark.parametrize("tag", ["attack.initial-access", "attack.T1531", "attack.t15", "Attack.impact", "attack."])
+def test_malformed_attack_tags_fail(tag):
+    assert sc.check_tags(changed(tags=[tag]))
+
+
+@pytest.mark.parametrize(
+    "field,operator",
+    [
+        ("eventType|contains", "co"),
+        ("eventType|contains|all", "co"),
+        ("eventType|all|contains", "co"),
+        ("eventType|startswith|cased", "sw"),
+        ("eventType|endswith", "ew"),
+    ],
+)
+def test_chained_modifiers_map_to_one_operator(field, operator):
+    documents = with_detection(selection={field: "user.account"})
+    assert sc.sigma_event_types(documents) == {(operator, "user.account")}
+
+
+@pytest.mark.parametrize("field", ["eventType|re", "eventType|windash", "eventType|contains|re"])
+def test_unsupported_event_type_modifiers_fail(field):
+    assert sc.check_event_types(with_detection(selection={field: "user.account"}))
+
+
+def test_event_type_text_in_another_field_is_not_an_event_type_match():
+    documents = with_detection(selection={"displayMessage": "eventType seen"})
+    assert any("does not match on eventType" in p for p in sc.check_event_types(documents))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ["1 of selection_*", "2 of selection_*", "all of selection_*", "all of them", "1 of them",
+     "selection_a and not filter_x", "(selection_a or selection_b) and not filter_x"],
+)
+def test_quantified_conditions_pass(condition):
+    documents = with_detection(
+        selection_a={"eventType": "user.account.privilege.revoke"},
+        selection_b={"eventType": "user.account.privilege.grant"},
+        filter_x={"outcome.result": "FAILURE"},
+        condition=condition,
+    )
+    del documents[0]["detection"]["selection"]
+    assert sc.check_detection(documents) == []
+
+
+def test_a_number_is_not_a_search_identifier():
+    assert sc.check_detection(with_detection(condition="2 of selection*")) == []
+
+
+def test_pipe_aggregation_is_rejected_with_a_clear_message():
+    problems = sc.check_detection(with_detection(condition="selection | count() by actor.alternateId > 3"))
+    assert problems and "correlation" in problems[0]
+
+
+def test_keyword_search_identifiers_are_rejected():
+    assert sc.check_detection(with_detection(keywords=["failed", "denied"], condition="selection or keywords"))
+
+
+def test_modified_date_in_the_future_fails():
+    assert sc.check_dates(changed(modified="2999-01-01"))
+
+
+def test_names_must_be_unique_and_well_formed():
+    documents = good_documents()
+    documents[1]["name"] = documents[0]["name"]
+    assert sc.check_ids(documents)
+    assert sc.check_ids(changed(name="Not A Good Name"))
+
+
+@pytest.mark.parametrize("percentile", [None, 101, -1, "95", True])
+def test_value_percentile_needs_a_percentile(percentile):
+    condition = {"gt": 3, "field": "target.alternateId"}
+    if percentile is not None:
+        condition["percentile"] = percentile
+    assert sc.check_correlation(with_correlation(type="value_percentile", condition=condition))
+
+
+def test_value_percentile_with_a_percentile_passes():
+    condition = {"gt": 3, "field": "target.alternateId", "percentile": 95}
+    assert sc.check_correlation(with_correlation(type="value_percentile", condition=condition)) == []
+
+
+def test_temporal_condition_is_optional_but_validated():
+    assert sc.check_correlation(with_correlation(type="temporal")) == []
+    documents = with_correlation(type="temporal")
+    del documents[1]["correlation"]["condition"]
+    assert sc.check_correlation(documents) == []
+    assert sc.check_correlation(with_correlation(type="temporal", condition={"gte": 2, "lte": 5}))
+    assert sc.check_correlation(with_correlation(type="temporal", condition={"gte": 2})) == []
+
+
+@pytest.mark.parametrize("correlation_type", ["event_count", "value_sum", "temporal"])
+def test_group_by_warning_covers_every_correlation_type(correlation_type):
+    documents = with_correlation(type=correlation_type)
+    del documents[1]["correlation"]["group-by"]
+    assert sc.check_correlation_group_by(documents)
