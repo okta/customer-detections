@@ -398,8 +398,13 @@ def check_correlation(documents, path=None, known_references=None):
                         problems.append(f"{label} correlation.condition.percentile must be a whole number from 0 to 100")
         elif correlation_type in ("temporal", "temporal_ordered") and "condition" in correlation:
             condition = correlation["condition"]
-            if not isinstance(condition, dict) or len(set(condition) & CONDITION_OPERATORS) != 1:
+            operators = set(condition) & CONDITION_OPERATORS if isinstance(condition, dict) else set()
+            if len(operators) != 1:
                 problems.append(f"{label} correlation.condition, when given, needs exactly one of {sorted(CONDITION_OPERATORS)}")
+            else:
+                value = condition[next(iter(operators))]
+                if not isinstance(value, int) or isinstance(value, bool):
+                    problems.append(f"{label} correlation.condition value must be a whole number")
     return problems
 
 

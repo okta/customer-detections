@@ -63,7 +63,7 @@ Every detection or hunt is a pair: the System Log file in `detections/` or `hunt
 
 **Sigma fields**
 * **Required:** `title`, `id`, `logsource` and `detection`. A correlation rule needs `title`, `id` and `correlation`.
-* **Recommended (a missing field is a warning):** `name`, `status`, `description`, `references`, `author`, `date`, `tags`, `falsepositives` and `level`, plus `modified` once the rule has changed.
+* **Recommended (a missing field is a warning):** `status`, `description`, `references`, `author`, `date`, `tags`, `falsepositives` and `level`, plus `modified` once the rule has changed. Add a `name` (lowercase letters, digits and underscores) to any rule that a correlation refers to.
 * **`status`** is `stable`, `test`, `experimental`, `deprecated` or `unsupported`. **`level`** is `informational`, `low`, `medium`, `high` or `critical`: informational, low and medium are informative, while high and critical should lead to an immediate review. Dates are written `YYYY-MM-DD`.
 * **`modified`** changes only when you change the title, the detection, the level or the log source.
 * **Title and description** are short and do not start with "Detects when", "Detects if" or "This rule" (a warning).

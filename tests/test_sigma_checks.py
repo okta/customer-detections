@@ -594,6 +594,13 @@ def test_value_percentile_with_a_percentile_passes():
     assert sc.check_correlation(with_correlation(type="value_percentile", condition=condition)) == []
 
 
+@pytest.mark.parametrize("value", ["two", True, 2.5])
+def test_temporal_condition_value_must_be_a_whole_number(value):
+    documents = with_correlation(type="temporal")
+    documents[1]["correlation"]["condition"] = {"gte": value}
+    assert sc.check_correlation(documents)
+
+
 def test_temporal_condition_is_optional_but_validated():
     assert sc.check_correlation(with_correlation(type="temporal")) == []
     documents = with_correlation(type="temporal")
