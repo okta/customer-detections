@@ -15,6 +15,10 @@ jobs:
           name: Run Yamllint
           command: yamllint -c .yamllint detections/ hunts/
       - run:
+          name: Run Yamllint on Sigma twins
+          # Sigma rules use 4-space indentation, so they have their own config
+          command: yamllint -c .yamllint-sigma sigma/
+      - run:
           name: Fetch base branch
           # The tests compare changed files with master (id unchanged, modified_date updated)
           command: |
