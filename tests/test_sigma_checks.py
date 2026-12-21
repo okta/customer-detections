@@ -175,6 +175,8 @@ def test_new_files_arrive_with_a_twin():
         if os.environ.get("CI"):
             pytest.fail(str(error))
         pytest.skip(str(error))
+    bad_ids = [f"{p}: {problem}" for p in added if (problem := sc.new_system_log_id_problem(load_system_log(p)))]
+    assert not bad_ids, "New detections and hunts need a UUID v4 id:\n  - " + "\n  - ".join(bad_ids)
     missing = [p for p in added if not os.path.exists(absolute(sc.twin_of(p)))]
     if not missing:
         return
@@ -407,7 +409,7 @@ def filter_data(text):
 @pytest.mark.parametrize(
     "data",
     [
-        system_log(id="00000000000000000000000000000000"),
+        system_log(id="5163f7ec697c4f4fbf87034f2c1dc24e"),
         system_log(id=None),
         filter_data('eventType eq "user.account.privilege.grant" and outcome.result eq "SUCCESS"'),
         filter_data('eventType eq "user.account.privilege.revoke" or eventType eq "user.account.privilege.grant"'),
@@ -416,6 +418,18 @@ def filter_data(text):
 )
 def test_pair_fails_when_files_disagree(data):
     assert sc.check_pair(good_documents(), data)
+
+
+def test_legacy_system_log_id_may_differ_from_the_twin_id():
+    """Existing detections keep ids that are not UUID v4 so customer integrations do not break."""
+    assert sc.check_pair(good_documents(), system_log(id="0123456789abcdef0123456789abcdef")) == []
+    assert sc.check_pair(good_documents(), system_log(id="a1b2c3")) == []
+
+
+def test_new_system_log_files_need_a_uuid4_id():
+    assert sc.new_system_log_id_problem(SYSTEM_LOG) is None
+    assert sc.new_system_log_id_problem(system_log(id="0123456789abcdef0123456789abcdef"))
+    assert sc.new_system_log_id_problem(system_log(id=None))
 
 
 def test_pair_event_types_compare_operators():

@@ -30,6 +30,8 @@ SIGMA_DIR = "sigma"
 REQUIRE_TWIN_FOR_NEW_FILES = False
 
 UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+# A System Log id that is a UUID v4 without dashes. Older System Log ids are not, and keep their id.
+LOG_UUID4_RE = re.compile(r"^[0-9a-f]{8}[0-9a-f]{4}4[0-9a-f]{3}[89ab][0-9a-f]{3}[0-9a-f]{12}$")
 FILE_NAME_RE = re.compile(r"^[a-z0-9_]{10,70}\.yml$")
 TAG_RE = re.compile(r"^[a-z0-9_.-]+$")
 # ATT&CK tactics use underscores (attack.initial_access); techniques, groups, software and mitigations use ids
@@ -477,6 +479,8 @@ def system_log_event_types(data):
 def check_pair(documents, data, sigma_path=None, system_log_path=None):
     """Errors where the Sigma twin and the System Log file disagree on id or event types.
 
+    A System Log id that is a UUID v4 is shared with the twin. A legacy id that is not one is left alone.
+
     Event types are compared as the set of every eventType match in the rules, so a negated eventType (a filter
     identifier used with "not", or ne in the filter) is not told apart from a positive one.
     """
@@ -485,10 +489,13 @@ def check_pair(documents, data, sigma_path=None, system_log_path=None):
     sigma_id = first.get("id")
     log_id = data.get("id")
     if isinstance(sigma_id, str) and isinstance(log_id, str):
-        if sigma_id.replace("-", "") != log_id:
+        # Legacy System Log ids (not UUID v4) are kept so existing integrations do not break; their twin has its
+        # own UUID v4 (checked with the other Sigma ids). A System Log id that is a UUID v4 is shared with the twin.
+        if LOG_UUID4_RE.match(log_id) and sigma_id.replace("-", "") != log_id:
             problems.append(
                 f"id differs: the Sigma id {sigma_id} is {sigma_id.replace('-', '')} without dashes, "
-                f"the System Log id is {log_id}. The System Log id must be the id of the first Sigma document without dashes"
+                f"the System Log id is {log_id}. When the System Log id is a UUID v4 it must be the id of the "
+                f"first Sigma document without dashes"
             )
     else:
         problems.append("both files need an id")
@@ -499,6 +506,14 @@ def check_pair(documents, data, sigma_path=None, system_log_path=None):
         only_log = sorted(log_types - sigma_types)
         problems.append(f"event types differ: only in the Sigma twin {only_sigma}, only in the System Log file {only_log}")
     return problems
+
+
+def new_system_log_id_problem(data):
+    """A System Log file added in this change needs a UUID v4 id (shared with its twin); only legacy files keep others."""
+    log_id = data.get("id")
+    if isinstance(log_id, str) and LOG_UUID4_RE.match(log_id):
+        return None
+    return f"id {log_id!r} is not a UUID v4 without dashes; new files use one id for the pair (see CONTRIBUTING.md)"
 
 
 def check_pair_metadata(documents, data, sigma_path=None, system_log_path=None):
