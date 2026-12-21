@@ -594,3 +594,31 @@ def test_group_by_warning_covers_every_correlation_type(correlation_type):
     documents = with_correlation(type=correlation_type)
     del documents[1]["correlation"]["group-by"]
     assert sc.check_correlation_group_by(documents)
+
+
+# -------- style guidance from the Sigma documentation (warnings) ---------
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("title", "Detects when an administrator is removed"),
+        ("description", "Detects if a user is locked out."),
+        ("description", "This rule matches every revocation."),
+    ],
+)
+def test_wording_warns(field, value):
+    assert sc.check_wording(changed(**{field: value}))
+
+
+@pytest.mark.parametrize("value", ["Detects one actor revoking several administrators.", "Matches each revocation."])
+def test_wording_accepts_other_descriptions(value):
+    assert sc.check_wording(changed(description=value)) == []
+
+
+@pytest.mark.parametrize("condition", ["1 of them", "all of them", "2 of them", "selection and 1 of them"])
+def test_of_them_warns(condition):
+    assert sc.check_of_them(with_detection(condition=condition))
+
+
+def test_of_pattern_does_not_warn():
+    assert sc.check_of_them(with_detection(condition="1 of selection*")) == []

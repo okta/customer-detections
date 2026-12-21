@@ -10,6 +10,7 @@ Reading and following these guidelines will help us make the contribution proces
     * [Opening Issues](#opening-issues)
     * [Submitting Pull Requests](#submitting-pull-requests)
     * [Checks that run on every pull request](#checks-that-run-on-every-pull-request)
+    * [Writing a Sigma twin](#writing-a-sigma-twin)
 * [Getting in Touch](#getting-in-touch)
     * [Have a question or problem?](#have-a-question-or-problem)
     * [Vulnerability Reporting](#vulnerability-reporting)
@@ -50,6 +51,55 @@ CI runs `yamllint` and `pytest`. Sigma twins in `sigma/` are linted with `.yamll
 * The scan cannot read pull request descriptions or commit messages, so keep internal ticket links and names out of those too.
 
 Run it locally with `pytest tests/test_internal_info_checks.py`.
+
+### Writing a Sigma twin
+Every detection or hunt is a pair: the System Log file in `detections/` or `hunts/`, and a Sigma twin with the same file name in `sigma/detections/` or `sigma/hunts/`. A new detection should come with its twin; for now a missing twin is a warning. The [Sigma documentation](https://sigmahq.io/docs/) explains the format; start with [Sigma rules](https://sigmahq.io/docs/basics/rules.html), then modifiers, conditions, log sources and correlations.
+
+**Pairing rules (checked in CI)**
+* **One id for the pair.** Generate a random UUID v4 (`python3 -c 'import uuid; print(uuid.uuid4())'`). The Sigma `id` is the UUID with dashes; the System Log `id` is the same value without dashes. Keep the id when you edit or rename a rule; a new id is only for a major change of logic, a derived rule that is kept alongside the original, or a merge of rules.
+* **Same event types.** Every `eventType` in the System Log filter appears in the Sigma `detection` with the matching operator: `eventType` for `eq`, `eventType|startswith` for `sw`, `eventType|endswith` for `ew` and `eventType|contains` for `co`. Other modifiers on `eventType` are not supported.
+* **Same file name**, 10 to 70 lowercase letters, digits and underscores.
+* **Indentation.** Sigma files use 4 spaces (checked with `.yamllint-sigma`); the System Log files use 2.
+
+**Sigma fields**
+* **Required:** `title`, `id`, `logsource` and `detection`. A correlation rule needs `title`, `id` and `correlation`.
+* **Recommended (a missing field is a warning):** `name`, `status`, `description`, `references`, `author`, `date`, `tags`, `falsepositives` and `level`, plus `modified` once the rule has changed.
+* **`status`** is `stable`, `test`, `experimental`, `deprecated` or `unsupported`. **`level`** is `informational`, `low`, `medium`, `high` or `critical`: informational, low and medium are informative, while high and critical should lead to an immediate review. Dates are written `YYYY-MM-DD`.
+* **`modified`** changes only when you change the title, the detection, the level or the log source.
+* **Title and description** are short and do not start with "Detects when", "Detects if" or "This rule" (a warning).
+* **Log source:** `product: okta` and `service: okta`.
+* **Tags:** lowercase ATT&CK tags such as `attack.impact` (tactics use underscores, for example `attack.credential_access`) and `attack.t1531` for a technique.
+* **Conditions:** `detection.condition` can only use search identifiers defined in the rule, such as `selection`, `selection and not filter` or `1 of selection_*`. Avoid `1 of them` and `all of them`, which the Sigma community does not accept (a warning). Pipe aggregations such as `| count()` are not supported; counting or thresholds go in a second YAML document of type `correlation` (for example `event_count` or `value_count`, with `group-by`, `timespan` and `condition`) that refers to the base rule by its `name`. The pair `id` is the id of the first document, the base rule.
+* **Fields, not keywords.** Every search identifier matches on fields, because a System Log filter cannot search free text. Several values for one field are a list (OR); several fields in one identifier must all match (AND).
+* **Prevention advice** has no Sigma field; put it in the `description`.
+
+```yaml
+title: Okta Administrator Privileges Revoked
+id: 4163f7ec-697c-4f4f-bf87-034f2c1dc24e
+name: okta_admin_privileges_revoked
+status: test
+description: Matches each successful Okta administrator privilege revocation.
+references:
+    - https://attack.mitre.org/techniques/T1531/
+author: Okta
+date: 2026-12-16
+tags:
+    - attack.impact
+    - attack.t1531
+logsource:
+    product: okta
+    service: okta
+detection:
+    selection:
+        eventType: user.account.privilege.revoke
+        outcome.result: SUCCESS
+    condition: selection
+falsepositives:
+    - Single revocations during normal offboarding or role changes.
+level: informational
+```
+
+The matching System Log file has `id: 4163f7ec697c4f4fbf87034f2c1dc24e` and the filter `eventType eq "user.account.privilege.revoke" and outcome.result eq "SUCCESS"`. See `sigma/detections/multiple_admin_privileges_revoked.yml` for a base rule with a correlation.
 
 ## Getting in touch
 

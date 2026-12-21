@@ -411,6 +411,34 @@ def check_correlation_group_by(documents, path=None):
     return problems
 
 
+WORDING_RE = re.compile(r"^\s*(?:detects?\s+(?:when|if)\b|this rule\b)", re.I)
+OF_THEM_RE = re.compile(r"\b(?:1|all|\d+)\s+of\s+them\b")
+
+
+def check_wording(documents, path=None):
+    """Sigma asks for short titles and descriptions that do not start 'Detects when', 'Detects if' or 'This rule'."""
+    problems = []
+    for index, document in enumerate(documents):
+        label = _label(index, document)
+        for field in ("title", "description"):
+            value = document.get(field)
+            if isinstance(value, str) and WORDING_RE.match(value):
+                problems.append(f"{label} {field} should not start with 'Detects when', 'Detects if' or 'This rule'")
+    return problems
+
+
+def check_of_them(documents, path=None):
+    """'1 of them' and 'all of them' are not accepted in rules shared with the Sigma community; name the pattern."""
+    problems = []
+    for index, document in enumerate(documents):
+        detection = document.get("detection") if kind(document) == "rule" else None
+        conditions = detection.get("condition") if isinstance(detection, dict) else None
+        for condition in [conditions] if isinstance(conditions, str) else (conditions or []):
+            if isinstance(condition, str) and OF_THEM_RE.search(condition):
+                problems.append(f"{_label(index, document)} condition {condition!r} uses 'of them'; use a pattern such as 'selection_*'")
+    return problems
+
+
 FILE_CHECKS = {
     "file_name": check_file_name,
     "required_fields": check_required_fields,
@@ -427,6 +455,8 @@ FILE_CHECKS = {
 WARNING_CHECKS = {
     "recommended_fields": check_recommended_fields,
     "correlation_group_by": check_correlation_group_by,
+    "wording": check_wording,
+    "of_them": check_of_them,
 }
 
 
