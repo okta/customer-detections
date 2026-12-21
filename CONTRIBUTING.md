@@ -42,7 +42,7 @@ In general, we follow the "fork-and-pull" Git workflow.
 NOTE: Be sure to merge the latest from "upstream" before making a pull request.
 
 ### Checks that run on every pull request
-CI runs `yamllint` and `pytest`. One of the checks scans every file in the repo (detections, hunts, Sigma rules, osquery checks, workflows and docs) for information that must not be published: internal ticket keys, internal hosts and org names, Slack references, internal email addresses, tenant URLs and object ids, IP addresses in queries, and secrets such as cloud keys, tokens and private keys.
+CI runs `yamllint` and `pytest`. Sigma twins in `sigma/` are linted with `.yamllint-sigma` (4-space indentation), checked against the Sigma format, and compared with their System Log file: the file names match, the System Log `id` is the Sigma `id` without dashes, and both match the same event types. A new detection or hunt should come with a Sigma twin; for now a missing twin is a warning. One of the checks scans every file in the repo (detections, hunts, Sigma rules, osquery checks, workflows and docs) for information that must not be published: internal ticket keys, internal hosts and org names, Slack references, internal email addresses, tenant URLs and object ids, IP addresses in queries, and secrets such as cloud keys, tokens and private keys.
 
 * Individual `first.last@okta.com` addresses (for example an author attribution) are fine. Other `@okta.com` addresses, such as service accounts and aliases, fail the check.
 * Links to CDN or cloud storage hosts, undefanged abuse hosts (write `webhook[.]site`) and internal tool names only produce a warning.

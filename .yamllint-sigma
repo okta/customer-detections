@@ -1,0 +1,5 @@
+# Sigma rules use 4-space indentation, so the Sigma folder has its own indentation rule. Everything else follows .yamllint.
+extends: .yamllint
+
+rules:
+    indentation: {spaces: 4, indent-sequences: whatever}
