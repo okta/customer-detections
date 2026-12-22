@@ -534,14 +534,21 @@ def test_every_field_in_log_fields_csv_is_documented():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs", "log_fields.csv")
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.reader(f))
-    # Section rows ("Client", "Event.AuthenticationContext") and container objects (example "null" or a JSON object) are not filter fields.
+
+    def is_container(name):
+        return any(field.startswith(name + ".") for field in known)
+
+    # Section rows ("Client", "Event.AuthenticationContext") start with a capital letter; container objects such as
+    # outcome or request.ipChain have documented fields beneath them and cannot be filtered on directly.
     names = [
         row[0].replace("[]", "")
         for row in rows
-        if row and "." in row[0] and " " not in row[0] and not row[0].startswith("Event.") and row[1:2] != ["null"] and not row[1].lstrip().startswith('"')
+        if row and row[0] and row[0][0].islower() and " " not in row[0] and not is_container(row[0].replace("[]", ""))
     ]
+    assert len(names) >= 50, f"only {len(names)} fields were checked; the row filter is skipping too much"
     bad = [n for n in names if sc.field_problem(n, known)]
     assert not bad, f"fields in logs/log_fields.csv that are not in tests/okta_log_fields.txt: {bad}"
+
 
 
 def test_super_admin_password_rule_matches_on_the_protected_action_ids():

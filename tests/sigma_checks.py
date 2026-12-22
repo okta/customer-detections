@@ -347,7 +347,7 @@ def check_field_names(documents, path=None, log_fields=None):
     for index, document in enumerate(documents):
         correlation = document.get("correlation") if kind(document) == "correlation" else None
         group_by = correlation.get("group-by") if isinstance(correlation, dict) else None
-        for field in group_by if isinstance(group_by, list) else []:
+        for field in dict.fromkeys(group_by if isinstance(group_by, list) else []):
             problem = isinstance(field, str) and schema_checks.field_problem(field, known)
             if problem:
                 problems.append(f"{_label(index, document)} group-by {problem}")
