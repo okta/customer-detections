@@ -289,6 +289,7 @@ BAD_DOCUMENTS = {
     "logsource": changed(logsource={"product": "windows", "service": "okta"}),
     "detection": with_detection(condition="selection and other"),
     "event_types": with_detection(selection={"eventType": "user.not.a.real.event"}),
+    "field_names": with_detection(selection={"eventType": "user.session.start", "result": "FAILURE"}),
     "correlation": with_correlation(rules=["no_such_rule"]),
 }
 
@@ -643,3 +644,26 @@ def test_of_them_warns(condition):
 
 def test_of_pattern_does_not_warn():
     assert sc.check_of_them(with_detection(condition="1 of selection*")) == []
+
+
+def test_unknown_sigma_field_fails():
+    problems = sc.check_field_names(with_detection(selection={"result": "FAILURE"}))
+    assert problems and "not a documented System Log field" in problems[0]
+
+
+def test_documented_sigma_fields_pass():
+    documents = with_detection(selection={"outcome.result|contains": "FAIL", "debugContext.debugData.x": "y"})
+    assert sc.check_field_names(documents) == []
+
+
+def test_unknown_field_in_correlation_group_by_fails():
+    problems = sc.check_field_names(with_correlation(**{"group-by": ["actor.altId"]}))
+    assert problems and "group-by" in problems[0]
+
+
+def test_documented_group_by_field_passes():
+    assert sc.check_field_names(with_correlation(**{"group-by": ["actor.alternateId"]})) == []
+
+
+def test_non_string_selection_keys_are_ignored():
+    assert sc.check_field_names(with_detection(selection={1: "x"})) == []

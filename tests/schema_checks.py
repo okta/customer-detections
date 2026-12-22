@@ -17,6 +17,7 @@ TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, ".."))
 MITRE_FILE = os.path.join(TESTS_DIR, "mitre_attack.yml")
 EVENT_TYPES_FILE = os.path.join(TESTS_DIR, "okta_event_types.txt")
+LOG_FIELDS_FILE = os.path.join(TESTS_DIR, "okta_log_fields.txt")
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -35,6 +36,32 @@ def load_event_types():
     with open(EVENT_TYPES_FILE, "r", encoding="utf-8") as f:
         lines = (line.strip() for line in f)
         return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+@functools.lru_cache(maxsize=1)
+def load_log_fields():
+    """The System Log field names from tests/okta_log_fields.txt, as a frozenset. A name ending in .* is an open map."""
+    with open(LOG_FIELDS_FILE, "r", encoding="utf-8") as f:
+        lines = (line.strip() for line in f)
+        return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+def field_problem(field, known):
+    """Why a System Log filter field name is not a documented LogEvent field, or None when it is."""
+    if field in known:
+        return None
+    parts = field.split(".")
+    if any(not part for part in parts):
+        return f"{field!r} has an empty path segment (leading, trailing or doubled dot)"
+    if any(part.isdigit() for part in parts):
+        return (
+            f"{field!r} indexes an array; the System Log filter has no array index, "
+            f"write the field without it (for example target.displayName)"
+        )
+    for end in range(1, len(parts)):
+        if ".".join(parts[:end]) + ".*" in known:
+            return None
+    return f"{field!r} is not a documented System Log field (check the LogEvent object in the Okta Management API)"
 
 
 # -------- id ---------
@@ -392,7 +419,7 @@ def _oie_filter(data):
     return systemlog["OIE"]
 
 
-def check_system_log_filter(data, path=None, event_types=None):
+def check_system_log_filter(data, path=None, event_types=None, log_fields=None):
     text = _oie_filter(data)
     if text is None:
         return []
@@ -403,8 +430,14 @@ def check_system_log_filter(data, path=None, event_types=None):
     except FilterError as error:
         return [f"detection.okta_systemlog.OIE is not a valid System Log filter: {error}"]
     known = event_types if event_types is not None else load_event_types()
+    fields = log_fields if log_fields is not None else load_log_fields()
     problems = []
+    reported_fields = set()
     for field, operator, value in comparisons:
+        problem = field_problem(field, fields) if field not in reported_fields else None
+        reported_fields.add(field)
+        if problem:
+            problems.append(f"detection.okta_systemlog.OIE field {problem}")
         if field == "eventType" and value is not None:
             problem = _event_type_problem(operator, value, known)
             if problem:

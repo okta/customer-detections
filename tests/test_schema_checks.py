@@ -469,3 +469,95 @@ def test_variant_with_explanation_passes():
 
 def test_filter_only_detection_needs_no_explanation():
     assert sc.check_variant_explanation(VALID) == []
+
+
+# -------- System Log field names ---------
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "outcome.result",
+        "target.displayName",
+        "client.ipAddress",
+        "debugContext.debugData.anythingGoes",
+        "transaction.detail.anything",
+        "target.detailEntry.MethodTypeUsed",
+        "authenticationContext.authenticatorContext.binaryIdentifier",
+    ],
+)
+def test_documented_fields_are_accepted(field):
+    data = with_filter(f'eventType eq "user.session.start" and {field} eq "x"')
+    assert sc.check_system_log_filter(data) == []
+
+
+@pytest.mark.parametrize("field", ["result", "client.ipAdress", "actor.altId", "outcome.results", "debugContext.other"])
+def test_unknown_field_fails(field):
+    problems = sc.check_system_log_filter(with_filter(f'eventType eq "user.session.start" and {field} eq "x"'))
+    assert problems and "not a documented System Log field" in problems[0]
+
+
+def test_array_index_in_a_field_fails():
+    problems = sc.check_system_log_filter(with_filter('eventType eq "user.session.start" and target.0.displayName eq "x"'))
+    assert problems and "indexes an array" in problems[0]
+
+
+def test_fields_can_be_overridden_for_a_new_field():
+    data = with_filter('eventType eq "user.session.start" and brand.new eq "x"')
+    assert sc.check_system_log_filter(data)
+    assert sc.check_system_log_filter(data, log_fields={"brand.new", "eventType"}) == []
+
+
+@pytest.mark.parametrize("field", ["debugContext.debugData.", "debugContext..x", ".actor.id", "actor..id"])
+def test_empty_path_segments_fail(field):
+    assert "empty path segment" in sc.field_problem(field, sc.load_log_fields())
+
+
+def test_array_index_under_an_open_map_fails():
+    assert "indexes an array" in sc.field_problem("target.changeDetails.to.0.value", sc.load_log_fields())
+
+
+@pytest.mark.parametrize("field", ["actor", "outcome", "client.userAgent", "target", "debugContext"])
+def test_container_objects_are_not_filterable_fields(field):
+    assert sc.field_problem(field, sc.load_log_fields())
+
+
+def test_a_repeated_bad_field_is_reported_once():
+    problems = sc.check_system_log_filter(with_filter('eventType eq "user.session.start" and badField co "a" and badField co "b"'))
+    assert len([p for p in problems if "badField" in p]) == 1
+
+
+def test_every_field_in_log_fields_csv_is_documented():
+    """logs/log_fields.csv and tests/okta_log_fields.txt must not drift apart (for example PostalCode vs postalCode)."""
+    import csv
+    import os
+    known = sc.load_log_fields()
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs", "log_fields.csv")
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+
+    def is_container(name):
+        return any(field.startswith(name + ".") for field in known)
+
+    # Section rows ("Client", "Event.AuthenticationContext") start with a capital letter; container objects such as
+    # outcome or request.ipChain have documented fields beneath them and cannot be filtered on directly.
+    names = [
+        row[0].replace("[]", "")
+        for row in rows
+        if row and row[0] and row[0][0].islower() and " " not in row[0] and not is_container(row[0].replace("[]", ""))
+    ]
+    assert len(names) >= 50, f"only {len(names)} fields were checked; the row filter is skipping too much"
+    bad = [n for n in names if sc.field_problem(n, known)]
+    assert not bad, f"fields in logs/log_fields.csv that are not in tests/okta_log_fields.txt: {bad}"
+
+
+
+def test_super_admin_password_rule_matches_on_the_protected_action_ids():
+    """Protected actions are identified by target.id (for example RESET_FACTORS_ON_SUPER_ADMIN); display text is not stable."""
+    import os
+    import yaml
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "detections", "protected_action_super_admin_password_reset.yml")
+    with open(path, encoding="utf-8") as f:
+        text = yaml.safe_load(f)["detection"]["okta_systemlog"]["OIE"]
+    assert 'target.id eq "RESET_PASSWORD_ON_SUPER_ADMIN"' in text
+    assert 'target.id eq "EXPIRE_PASSWORD_ON_SUPER_ADMIN"' in text
+    assert "displayName" not in text
