@@ -20,7 +20,7 @@ client.geographicalContext.Geolocation.Lon,124.464726,Longitude the client IP is
 client.geographicalContext.PostalCode,12345,Postal or Zip code the client IP is registered to.
 client.geographicalContext.State,Virginia,State or Province the client IP is registered to.
 client.id,okta.1234abc-123a-123a-123a-1234568abc,"For OAuth requests, this is the ID of the OAuth client making the request. For SSWS token requests, this is the ID of the agent making the request."
-client.ipAdress,8.8.8.8,IP address of the client.
+client.ipAddress,8.8.8.8,IP address of the client.
 client.userAgent.browser,Chrome,Client Browser of the client derived from the User Agent.
 client.userAgent.os,Mac OS X,OS of the client derived from the User Agent.
 client.userAgent.rawUserAgent,"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",Raw User Agent String of the client.
@@ -114,7 +114,7 @@ target.alternateId,"example@domain.com, Okta Dashboard, ...","An alternative way
 target.detailEntry.SignOnModeType,SAML_2_0,Protocol used to facilitate the authentication to the target application.
 target.detailEntry.Expires,2025-01-10T16:17:51.000Z,Time the target will expire.
 target.detailEntry.MethodTypeUsed,Use Okta FastPass,Method used depending on the target.type. 
-target.detailEntryMethodUsedVerifiedProperties,"[DEVICE_BOUND, PHISHING_RESISTANT, USER_VERIFYING, USER_PRESENCE, HARDWARE_PROTECTED]",Properties used for verification depending on the target.type.
+target.detailEntry.MethodUsedVerifiedProperties,"[DEVICE_BOUND, PHISHING_RESISTANT, USER_VERIFYING, USER_PRESENCE, HARDWARE_PROTECTED]",Properties used for verification depending on the target.type.
 target.detailEntry.Subject,00u...,"Subject of the oauth token, usually the user ID that is issuing it."
 target.displayName,Jane Doe,"Configured name of the target. Depending on the target.type it could be a full name, policy name, token name, etc. "
 target.id,0ua...,"Unique ID of the target, depending on the target.type it could be a user id, policy id, token id, etc. "

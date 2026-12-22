@@ -469,3 +469,39 @@ def test_variant_with_explanation_passes():
 
 def test_filter_only_detection_needs_no_explanation():
     assert sc.check_variant_explanation(VALID) == []
+
+
+# -------- System Log field names ---------
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "outcome.result",
+        "target.displayName",
+        "client.ipAddress",
+        "debugContext.debugData.anythingGoes",
+        "transaction.detail.anything",
+        "target.detailEntry.MethodTypeUsed",
+        "authenticationContext.authenticatorContext.binaryIdentifier",
+    ],
+)
+def test_documented_fields_are_accepted(field):
+    data = with_filter(f'eventType eq "user.session.start" and {field} eq "x"')
+    assert sc.check_system_log_filter(data) == []
+
+
+@pytest.mark.parametrize("field", ["result", "client.ipAdress", "actor.altId", "outcome.results", "debugContext.other"])
+def test_unknown_field_fails(field):
+    problems = sc.check_system_log_filter(with_filter(f'eventType eq "user.session.start" and {field} eq "x"'))
+    assert problems and "not a documented System Log field" in problems[0]
+
+
+def test_array_index_in_a_field_fails():
+    problems = sc.check_system_log_filter(with_filter('eventType eq "user.session.start" and target.0.displayName eq "x"'))
+    assert problems and "indexes an array" in problems[0]
+
+
+def test_fields_can_be_overridden_for_a_new_field():
+    data = with_filter('eventType eq "user.session.start" and brand.new eq "x"')
+    assert sc.check_system_log_filter(data)
+    assert sc.check_system_log_filter(data, log_fields={"brand.new", "eventType"}) == []

@@ -324,6 +324,27 @@ def sigma_event_types(documents):
     return found
 
 
+def check_field_names(documents, path=None, log_fields=None):
+    """Each field a rule matches on is a documented System Log field."""
+    known = log_fields if log_fields is not None else schema_checks.load_log_fields()
+    problems = []
+    for index, document in enumerate(documents):
+        detection = document.get("detection") if kind(document) == "rule" else None
+        if not isinstance(detection, dict):
+            continue
+        seen = set()
+        for name in _search_identifiers(detection):
+            for field, _values in _selection_items(detection[name]):
+                base = field.split("|")[0]
+                if base in seen:
+                    continue
+                seen.add(base)
+                problem = schema_checks.field_problem(base, known)
+                if problem:
+                    problems.append(f"{_label(index, document)} field {problem}")
+    return problems
+
+
 def check_event_types(documents, path=None, event_types=None):
     """Each eventType value names an Okta event type (or a prefix, suffix or fragment of one)."""
     known = event_types if event_types is not None else schema_checks.load_event_types()
@@ -456,6 +477,7 @@ FILE_CHECKS = {
     "logsource": check_logsource,
     "detection": check_detection,
     "event_types": check_event_types,
+    "field_names": check_field_names,
     "correlation": check_correlation,
 }
 
