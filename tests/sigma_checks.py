@@ -335,6 +335,8 @@ def check_field_names(documents, path=None, log_fields=None):
         seen = set()
         for name in _search_identifiers(detection):
             for field, _values in _selection_items(detection[name]):
+                if not isinstance(field, str):
+                    continue
                 base = field.split("|")[0]
                 if base in seen:
                     continue
@@ -342,6 +344,13 @@ def check_field_names(documents, path=None, log_fields=None):
                 problem = schema_checks.field_problem(base, known)
                 if problem:
                     problems.append(f"{_label(index, document)} field {problem}")
+    for index, document in enumerate(documents):
+        correlation = document.get("correlation") if kind(document) == "correlation" else None
+        group_by = correlation.get("group-by") if isinstance(correlation, dict) else None
+        for field in group_by if isinstance(group_by, list) else []:
+            problem = isinstance(field, str) and schema_checks.field_problem(field, known)
+            if problem:
+                problems.append(f"{_label(index, document)} group-by {problem}")
     return problems
 
 

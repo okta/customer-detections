@@ -654,3 +654,16 @@ def test_unknown_sigma_field_fails():
 def test_documented_sigma_fields_pass():
     documents = with_detection(selection={"outcome.result|contains": "FAIL", "debugContext.debugData.x": "y"})
     assert sc.check_field_names(documents) == []
+
+
+def test_unknown_field_in_correlation_group_by_fails():
+    problems = sc.check_field_names(with_correlation(**{"group-by": ["actor.altId"]}))
+    assert problems and "group-by" in problems[0]
+
+
+def test_documented_group_by_field_passes():
+    assert sc.check_field_names(with_correlation(**{"group-by": ["actor.alternateId"]})) == []
+
+
+def test_non_string_selection_keys_are_ignored():
+    assert sc.check_field_names(with_detection(selection={1: "x"})) == []
