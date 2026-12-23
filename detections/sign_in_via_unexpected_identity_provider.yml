@@ -1,0 +1,42 @@
+title: Successful Sign-in via an External Identity Provider
+id: e8101262ae9b481994340ef9ece231fa
+description: |
+  Detects a successful sign-in to Okta that was authenticated by an external (inbound) identity provider (IdP). Okta records this as a user.authentication.auth_via_IDP event, with the IdP application as the first target.
+
+  An adversary with administrative access can add an IdP that they control, then sign in to the org as any user the IdP is allowed to link to. The IdP works as a persistent backdoor that survives password resets and MFA changes on the victim account. A sign-in through an IdP your organization does not recognize is the moment this backdoor is used.
+
+  The System Log filter below matches every successful IdP sign-in, including the IdPs you use on purpose, because the filter language cannot compare against your list of approved IdPs. Add the IdP application IDs you approved as exclusions (see the explanation), and the detection then fires only for IdPs you did not approve. Pair it with new_idp_created, which alerts when the IdP is configured.
+references:
+  - https://developer.okta.com/docs/reference/api/event-types/
+  - https://sec.okta.com/articles/2023/08/cross-tenant-impersonation-prevention-and-detection
+  - https://attack.mitre.org/techniques/T1078/
+  - https://attack.mitre.org/techniques/T1484/002/
+author: Okta
+created_date: '2026-12-23'
+modified_date: '2026-12-23'
+threat:
+  Tactic:
+    - Initial Access
+    - Persistence
+    - Defense Evasion
+  Technique:
+    - T1078: Valid Accounts
+    - T1484.002: Domain or Tenant Policy Modification - Trust Modification
+prevention:
+  - Link IdP accounts only for the users who need it. Turn on automatic linking only with "Include specific groups", use "Exclude admins", and set up a separate group for each external IdP (https://help.okta.com/en-us/content/topics/security/idp-add-saml.htm).
+  - Turn off "Create new user (JIT)" on every IdP that does not need to provision users, so an unknown assertion cannot create an account (https://help.okta.com/en-us/content/topics/security/idp-add-saml.htm).
+  - Review the list of IdPs on a schedule (Security > Identity Providers), deactivate any that nobody owns, and keep a record of the approved IdP application IDs.
+  - Enable Protected Actions so an administrator must re-authenticate before changing sensitive settings (https://help.okta.com/oie/en-us/content/topics/security/admin-console-protected-actions.htm).
+  - Limit the number of Super Administrators and grant administrator roles for a limited time with Okta Identity Governance admin roles (https://help.okta.com/en-us/content/topics/security/governance-admin-roles/govern-admin-roles.htm).
+detection:
+  explanation: |
+    The System Log filter returns every successful sign-in through an external IdP, including the IdPs you approved. Okta orgs that sign users in through an IdP on purpose (for example a corporate IdP or an Org2Org trust) can see a lot of these events, so exclude the approved IdPs before you alert on it.
+    The first target of the event is the IdP application: target.id is its application ID and target.alternateId is its name. Exclude by application ID, because names can be copied or changed. For example, to exclude two approved IdPs, add this to the filter: and not (target.id eq "0oaEXAMPLEIDP00001" or target.id eq "0oaEXAMPLEIDP00002")
+    A failed attempt through an IdP (outcome.result eq "FAILURE") is not matched. Use the legacy filter eventType eq "user.authentication.auth_via_IDP" to review those as well.
+  okta_systemlog:
+    OIE: |
+      eventType eq "user.authentication.auth_via_IDP" and outcome.result eq "SUCCESS"
+false_positives:
+  - Users who sign in through an IdP your organization approved (a corporate IdP, an Org2Org trust, a social login). This is expected, and is the main source of noise. Add the application IDs of the approved IdPs as exclusions, and review the list when a new IdP is added.
+  - A newly approved IdP that is not on the exclusion list yet. Confirm with the IdP owner, then add its application ID.
+  - Planned testing of a new IdP by an administrator. Confirm against the change request, then check that the test IdP is deactivated or approved afterwards.
