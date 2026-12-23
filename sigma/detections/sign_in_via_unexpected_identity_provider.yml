@@ -2,9 +2,9 @@ title: Successful Sign-in via an External Identity Provider
 id: e8101262-ae9b-4819-9434-0ef9ece231fa
 status: test
 description: |-
-  Detects a successful sign-in to Okta that was authenticated by an external (inbound) identity provider (IdP), recorded as user.authentication.auth_via_IDP with the IdP application as the first target. An adversary with administrative access can add an IdP they control and sign in as any user it can link to, which gives a persistent backdoor that survives password and MFA changes.
+  Detects a successful sign-in to Okta that was authenticated by an external (inbound) identity provider (IdP), recorded as user.authentication.auth_via_IDP (inbound federation such as SAML) or user.authentication.auth_via_social (social login IdPs), with the IdP application as the first target. An adversary with administrative access can add an IdP they control and sign in as any user it can link to, which gives a persistent backdoor that survives password and MFA changes.
   Prevention: link IdP accounts only for the users who need it (include specific groups, exclude admins, one group per IdP), turn off JIT provisioning where it is not needed, review the list of IdPs on a schedule, enable Protected Actions, and limit Super Administrators.
-  Fill in the placeholder %approved_idp_ids% with the application IDs of the IdPs your organization approved. Without it the rule matches every IdP sign-in, which is noisy in orgs that use an IdP on purpose. Pair it with a rule for IdP creation (system.idp.lifecycle.create).
+  Fill in the placeholder %approved_idp_ids% with the application IDs of the IdPs your organization approved, using a Sigma processing pipeline that expands placeholders. Check the converted query: if the placeholder is left unexpanded, or a pipeline replaces it with a wildcard, the negated filter can silence the rule or fail the conversion. If your organization has no approved external IdPs, remove filter_approved_idp and 'and not filter_approved_idp' from the condition, and every match is worth a look. Pair it with a rule for IdP creation (system.idp.lifecycle.create).
 references:
     - https://developer.okta.com/docs/reference/api/event-types/
     - https://sec.okta.com/articles/2023/08/cross-tenant-impersonation-prevention-and-detection
@@ -23,7 +23,9 @@ logsource:
     service: okta
 detection:
     selection:
-        eventType: user.authentication.auth_via_IDP
+        eventType:
+            - user.authentication.auth_via_IDP
+            - user.authentication.auth_via_social
         outcome.result: SUCCESS
     filter_approved_idp:
         target.id|expand: '%approved_idp_ids%'
