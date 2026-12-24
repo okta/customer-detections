@@ -1,0 +1,41 @@
+title: Hunt on Authentication Policy Rules Added, Deleted or Deactivated
+id: 2d7c9cb151fc4d04b353ff20e04ac0f1
+description: |
+  Hunts for rules that are added to, deleted from or deactivated in any authentication policy (app sign-in policy) or global session policy, and for authentication and global session policies that are deleted or deactivated. The events are policy.rule.add, policy.rule.delete, policy.rule.deactivate, policy.lifecycle.delete and policy.lifecycle.deactivate. Only successful changes are matched.
+
+  An adversary with administrator access can weaken sign-in requirements for one or more applications by adding a permissive rule, or by deleting or deactivating a strict one. For example, a new rule that does not require MFA for an application that holds sensitive data, placed above the existing rules, lets a stolen password or session reach that application.
+
+  This is a hunt rather than a detection because authentication policies change as part of normal work: administrators onboard applications, tune rules and clean up old ones. Review the results by who made the change, which policy it affects and what the rule allows. The Okta Admin Console policy has its own detection, admin_console_policy_rule_added_deleted_or_deactivated.
+references:
+  - https://developer.okta.com/docs/reference/api/event-types/
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm
+  - https://attack.mitre.org/techniques/T1556/
+  - https://attack.mitre.org/techniques/T1562/
+author: Okta
+created_date: '2026-12-23'
+modified_date: '2026-12-23'
+threat:
+  Tactic:
+    - Credential Access
+    - Defense Evasion
+    - Persistence
+  Technique:
+    - T1556: Modify Authentication Process
+    - T1562: Impair Defenses
+prevention:
+  - Require MFA in every authentication policy rule that protects sensitive applications, and review the order of the rules so a permissive rule cannot sit above a strict one (https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm).
+  - Enable Protected Actions so an administrator must re-authenticate before changing authentication policies (https://help.okta.com/oie/en-us/content/topics/security/admin-console-protected-actions.htm).
+  - Review authentication policies on a schedule (Security > Authentication policies) and keep a record of who owns each policy.
+  - Limit the number of Super Administrators and grant administrator roles for a limited time with Okta Identity Governance admin roles (https://help.okta.com/en-us/content/topics/security/governance-admin-roles/govern-admin-roles.htm).
+detection:
+  explanation: |
+    The System Log filter returns every successful add, delete or deactivate of a rule, and every successful delete or deactivate of a policy, where the policy is an authentication policy (policy type ACCESS_POLICY) or a global session policy (policy type OKTA_SIGN_ON). Policy types such as group rules and authorization server policies are left out.
+    Okta adds a rule named Catch-all Rule automatically whenever an application is added, so the filter leaves out rule additions with that name. An adversary can also give a rule that name, so check Catch-all Rule additions that you did not expect, for example when no application was added at the same time.
+    Group the results by actor.alternateId and by policy (target.displayName) to find the administrators and applications with the most changes. A few changes by a known administrator are normal; look for changes at unusual times, from new devices or IP addresses, or by accounts that rarely change policies.
+  okta_systemlog:
+    OIE: |
+      (eventType eq "policy.rule.add" or eventType eq "policy.rule.delete" or eventType eq "policy.rule.deactivate" or eventType eq "policy.lifecycle.delete" or eventType eq "policy.lifecycle.deactivate") and outcome.result eq "SUCCESS" and (target.detailEntry.policyType eq "ACCESS_POLICY" or target.detailEntry.policyType eq "OKTA_SIGN_ON") and not (eventType eq "policy.rule.add" and target.displayName eq "Catch-all Rule")
+false_positives:
+  - Administrators onboarding an application and adding a rule to its new policy, or cleaning up old rules. Compare the change with the application onboarding or change request, and narrow the hunt to the applications that hold sensitive data.
+  - Infrastructure as code or automation that manages authentication policies. Exclude the automation account with and not (actor.id eq "00uEXAMPLEAUTOMATION1") after you confirm its changes match what was merged.
+  - A planned redesign of authentication policies, for example a move to phishing-resistant authentication that replaces many rules in a short time. Confirm it against the project plan.

@@ -1,0 +1,46 @@
+title: Hunt on Authentication Policy Rules Added, Deleted or Deactivated
+id: 2d7c9cb1-51fc-4d04-b353-ff20e04ac0f1
+status: test
+description: |-
+  Hunts for rules that are added to, deleted from or deactivated in any authentication policy (app sign-in policy) or global session policy, and for such policies that are deleted or deactivated (policy.rule.add, policy.rule.delete, policy.rule.deactivate, policy.lifecycle.delete, policy.lifecycle.deactivate). Only successful changes are matched. An adversary with administrator access can weaken sign-in requirements for applications by adding a permissive rule, or by deleting or deactivating a strict one. Authentication policies also change in normal work, so review the results by who made the change, which policy it affects and what the rule allows.
+  The rule keeps authentication policies (policy type ACCESS_POLICY) and global session policies (OKTA_SIGN_ON) and leaves out rule additions named Catch-all Rule, which Okta creates automatically for every new application. An adversary can use that name, so check unexpected additions. Group the results by actor and by policy.
+  Prevention: require MFA in every rule that protects sensitive applications and review the rule order, enable Protected Actions, review policies on a schedule, and limit Super Administrators. The Okta Admin Console policy has its own detection.
+references:
+    - https://developer.okta.com/docs/reference/api/event-types/
+    - https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm
+    - https://attack.mitre.org/techniques/T1556/
+    - https://attack.mitre.org/techniques/T1562/
+author: Okta
+date: 2026-12-23
+tags:
+    - attack.credential_access
+    - attack.defense_evasion
+    - attack.persistence
+    - attack.t1556
+    - attack.t1562
+    - detection.threat-hunting
+logsource:
+    product: okta
+    service: okta
+detection:
+    selection_events:
+        eventType:
+            - policy.rule.add
+            - policy.rule.delete
+            - policy.rule.deactivate
+            - policy.lifecycle.delete
+            - policy.lifecycle.deactivate
+        outcome.result: SUCCESS
+    selection_policy_type:
+        target.detailEntry.policyType:
+            - ACCESS_POLICY
+            - OKTA_SIGN_ON
+    filter_default_rule:
+        eventType: policy.rule.add
+        target.displayName: Catch-all Rule
+    condition: selection_events and selection_policy_type and not filter_default_rule
+falsepositives:
+    - Administrators onboarding an application and adding a rule to its new policy, or cleaning up old rules. Compare the change with the onboarding or change request.
+    - Infrastructure as code or automation that manages authentication policies. Confirm its changes match what was merged, then exclude the automation account by actor.id.
+    - A planned redesign of authentication policies, for example a move to phishing-resistant authentication. Confirm it against the project plan.
+level: low
