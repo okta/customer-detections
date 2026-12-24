@@ -1,9 +1,9 @@
-title: Okta Admin Console Authentication Policy Rule Added, Deleted or Deactivated
+title: Okta Admin Console Authentication Policy Rule Added, Activated, Deleted or Deactivated
 id: b73c2569-a545-475d-affa-4c9a3903a468
 status: test
 description: |-
-  Matches a successful add, delete or deactivate of a rule in the authentication policy of the Okta Admin Console, and a successful delete or deactivate of that policy itself (policy.rule.add, policy.rule.delete, policy.rule.deactivate, policy.lifecycle.delete, policy.lifecycle.deactivate). The policy decides how every administrator must sign in. An adversary with administrator access can add a permissive rule that allows weaker authenticators or unmanaged devices, or delete or deactivate the strict rule, to keep administering the org. The policy rarely changes, so any match is worth a review.
-  The rule identifies the policy by its default name, Okta Admin Console; change the value if your organization renamed it. Edits to an existing rule are not matched; pair it with a rule for MFA downgrades.
+  Matches a successful add, activate, delete or deactivate of a rule in the authentication policy of the Okta Admin Console, and a successful activate, delete or deactivate of that policy itself (policy.rule.add, policy.rule.activate, policy.rule.delete, policy.rule.deactivate, policy.lifecycle.activate, policy.lifecycle.delete, policy.lifecycle.deactivate). The policy decides how every administrator must sign in. An adversary with administrator access can add a permissive rule that allows weaker authenticators or unmanaged devices, activate a permissive rule that was left deactivated, or delete or deactivate the strict rule, to keep administering the org. The policy rarely changes, so any match is worth a review.
+  The rule identifies the policy by its default name, Okta Admin Console; change the value if your organization renamed it (a renamed policy evades the match, so also review policy.lifecycle.update on it). Edits to an existing rule (policy.rule.update) are not matched; pair it with a rule for MFA downgrades.
   Prevention: require phishing-resistant authenticators and a prompt every time in the Admin Console policy, require a managed device and a trusted network zone, enable Protected Actions, and limit Super Administrators.
 references:
     - https://developer.okta.com/docs/reference/api/event-types/
@@ -25,15 +25,18 @@ detection:
     selection:
         eventType:
             - policy.rule.add
+            - policy.rule.activate
             - policy.rule.delete
             - policy.rule.deactivate
+            - policy.lifecycle.activate
             - policy.lifecycle.delete
             - policy.lifecycle.deactivate
         outcome.result: SUCCESS
         target.displayName: Okta Admin Console
+        target.detailEntry.policyType: ACCESS_POLICY
     condition: selection
 falsepositives:
     - A planned change to the Admin Console policy, for example replacing a rule while rolling out phishing-resistant authentication. Confirm it against the change request and check the remaining rules are at least as strict.
     - Changes made by infrastructure as code or automation. Confirm the change matches what was merged, then exclude the automation account by actor.id.
-    - An administrator deactivating or deleting a duplicate or test rule. Confirm with the administrator that the remaining rules still require strong authentication.
+    - An administrator activating a rule left deactivated, or deactivating or deleting a duplicate or test rule. Confirm with the administrator that the remaining rules still require strong authentication.
 level: high
