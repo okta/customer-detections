@@ -1,0 +1,41 @@
+title: Okta Admin Console Authentication Policy Rule Added, Activated, Deleted or Deactivated
+id: b73c2569a545475daffa4c9a3903a468
+description: |
+  Detects when a rule is added to, activated in, deleted from or deactivated in the authentication policy of the Okta Admin Console, and when that policy itself is activated, deleted or deactivated. The events are policy.rule.add, policy.rule.activate, policy.rule.delete, policy.rule.deactivate, policy.lifecycle.activate, policy.lifecycle.delete and policy.lifecycle.deactivate. Only successful changes are matched.
+
+  The Admin Console authentication policy decides how every administrator must sign in. An adversary with administrator access can add a permissive rule that allows weaker authenticators or unmanaged devices, or activate a permissive rule that was left deactivated, or delete or deactivate the strict rule, so that they (or a stolen session) can keep administering the org and make further changes. The policy rarely changes, so any match is worth a review.
+
+  The filter identifies the policy by its default name, Okta Admin Console. Edits to an existing rule (policy.rule.update) are not matched, for example a change that widens a network zone or removes a managed device requirement; authentication_policy_mfa_downgrade covers only the case where a rule is changed from two factors to one.
+references:
+  - https://developer.okta.com/docs/reference/api/event-types/
+  - https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm
+  - https://attack.mitre.org/techniques/T1556/
+  - https://attack.mitre.org/techniques/T1562/
+author: Okta
+created_date: '2026-12-23'
+modified_date: '2026-12-23'
+threat:
+  Tactic:
+    - Credential Access
+    - Defense Evasion
+    - Persistence
+  Technique:
+    - T1556: Modify Authentication Process
+    - T1562: Impair Defenses
+prevention:
+  - Require phishing-resistant authenticators (Okta FastPass, FIDO2 WebAuthn) and prompt for authentication every time in the Okta Admin Console policy (https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm).
+  - Require a managed device and a trusted network zone in the Admin Console policy rules, and deny access from anonymizing proxies (https://help.okta.com/oie/en-us/content/topics/identity-engine/policies/add-app-sign-on-policy-rule.htm).
+  - Enable Protected Actions so an administrator must re-authenticate before changing authentication policies (https://help.okta.com/oie/en-us/content/topics/security/admin-console-protected-actions.htm).
+  - Limit the number of Super Administrators and grant administrator roles for a limited time with Okta Identity Governance admin roles (https://help.okta.com/en-us/content/topics/security/governance-admin-roles/govern-admin-roles.htm).
+detection:
+  explanation: |
+    The System Log filter returns every successful add, activate, delete or deactivate of a rule in the Okta Admin Console policy, and every successful activate, delete or deactivate of the policy itself. It finds the policy by its name in target.displayName and its type in target.detailEntry.policyType (ACCESS_POLICY), so a rule that is only named Okta Admin Console in another kind of policy does not match. Okta Admin Console is the name of the built-in policy; if your organization renamed it, change the value in the filter. A Super Administrator can also rename the policy (policy.lifecycle.update) and then change it, which this filter would not match, so review policy.lifecycle.update events on the Admin Console policy or filter on the policy id (target.id) instead of the name.
+    Failed attempts are not matched. Other policies are not covered; see hunt_auth_policy_rules_added_activated_deleted_or_deactivated for the same changes on every authentication and sign-on policy.
+    To exclude a service account that manages policies through automation, add this to the end of the filter: and not (actor.id eq "00uEXAMPLEAUTOMATION1"). If the automation uses an API token owned by a shared administrator, the actor is that administrator, so also check transaction.detail.requestApiTokenId
+  okta_systemlog:
+    OIE: |
+      (eventType eq "policy.rule.add" or eventType eq "policy.rule.activate" or eventType eq "policy.rule.delete" or eventType eq "policy.rule.deactivate" or eventType eq "policy.lifecycle.activate" or eventType eq "policy.lifecycle.delete" or eventType eq "policy.lifecycle.deactivate") and outcome.result eq "SUCCESS" and target.displayName eq "Okta Admin Console" and target.detailEntry.policyType eq "ACCESS_POLICY"
+false_positives:
+  - A planned change to the Admin Console policy, for example an administrator replacing a rule while rolling out phishing-resistant authentication. Confirm it against the change request, then check that the remaining rules are at least as strict as before.
+  - Policy changes made by infrastructure as code or automation, for example a pipeline that manages authentication policies. Confirm the change matches what was merged, then exclude the automation account by actor.id as shown in the explanation.
+  - An administrator activating a rule that was left deactivated, or deactivating or deleting a duplicate or test rule. Confirm with the administrator, and check that the rules that are left still require strong authentication.
